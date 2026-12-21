@@ -4,9 +4,10 @@
   "description": "PeerX encrypted message relay server",
   "main": "dist/server.js",
   "scripts": {
-    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "migrate": "node dist/migrate.js",
+    "test": "tsc && node --test test/pushLimit.test.js test/cloud.test.js test/wire.test.js test/build82.test.js test/news.test.js"
   },
   "dependencies": {
     "@types/node": "^20.0.0",

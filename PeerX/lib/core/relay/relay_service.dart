@@ -73,7 +73,7 @@ class RelayService {
   factory RelayService() => _instance;
   RelayService._internal();
 
-  static const _relayUrl    = 'wss://peerx-relay.onrender.com';
+  static const _relayUrl    = 'wss://peerx-relay.tailef5b81.ts.net';
   static const _ackTimeout  = Duration(seconds: 5);
 
   final _identity = IdentityService();
@@ -89,6 +89,10 @@ class RelayService {
   bool _connected       = false;
   bool _intentionalStop = false;
   int  _reconnectDelay  = 2;
+
+  // Set when the relay's challenge arrives; consumed by the first handshake.
+  String? _challengeNonce;
+  String? _challengeServerKey;
 
   final _keyCache      = <String, String>{};
   final _keyCompleters = <String, Completer<String>>{};
@@ -131,7 +135,7 @@ class RelayService {
         onError: (e) => _onDone(),
         cancelOnError: false,
       );
-      _sendHandshake();
+      // The handshake is sent once the relay's challenge arrives (_onData).
     } catch (e) {
       _scheduleReconnect();
     }
@@ -163,6 +167,21 @@ class RelayService {
     final contactIds = contacts.map((c) => c.deviceId).toList();
     final fcmToken   = PushService().fcmToken;
 
+    // Only the first handshake on a connection answers the relay's challenge.
+    String? proof;
+    final nonce     = _challengeNonce;
+    final serverKey = _challengeServerKey;
+    if (nonce != null && serverKey != null) {
+      _challengeNonce     = null;
+      _challengeServerKey = null;
+      proof = await _crypto.signChallenge(
+        ourKeyPair:   _identity.keyPair,
+        serverKeyB64: serverKey,
+        nonce:        nonce,
+        deviceId:     _identity.deviceId,
+      );
+    }
+
     _send({
       'type':      'handshake',
       'from':      _identity.deviceId,
@@ -170,6 +189,7 @@ class RelayService {
       'sentAt':    DateTime.now().millisecondsSinceEpoch,
       'publicKey': _identity.publicKey,
       'payload':   jsonEncode(contactIds),
+      if (proof != null)    'proof':     proof,
       if (fcmToken != null) 'pushToken': fcmToken,
     });
 
@@ -335,7 +355,18 @@ class RelayService {
     return completer.future;
   }
 
-  void _cacheKey(String peerId, String publicKey) {
+  // Keys are pinned on first use: once we hold a real key for a contact, a
+  // different key from the relay is ignored rather than silently trusted.
+  // (New contacts start with their device ID as a placeholder key.)
+  Future<void> _cacheKey(String peerId, String publicKey) async {
+    final contact = await database.contactsDao.getContact(peerId);
+    final cached  = _keyCache[peerId];
+    final pinned  = contact?.publicKey ?? cached;
+    if (pinned != null && pinned != peerId && pinned != publicKey) {
+      print('[relay] key for $peerId changed — keeping pinned key');
+      return;
+    }
+
     _keyCache[peerId] = publicKey;
 
     if (_keyCompleters.containsKey(peerId)) {
@@ -355,6 +386,7 @@ class RelayService {
       final type = data['type'] as String?;
 
       switch (type) {
+        case 'challenge':    _handleChallenge(data);
         case 'ack':          _handleAck(data);
         case 'message':      _handleIncomingMessage(data);
         case 'presence':     _handlePresence(data);
@@ -366,6 +398,14 @@ class RelayService {
         default:             break;
       }
     } catch (_) {}
+  }
+
+  void _handleChallenge(Map<String, dynamic> data) {
+    _challengeNonce     = data['nonce']     as String?;
+    _challengeServerKey = data['serverKey'] as String?;
+    if (_challengeNonce != null && _challengeServerKey != null) {
+      _sendHandshake();
+    }
   }
 
   void _handleAck(Map<String, dynamic> data) {

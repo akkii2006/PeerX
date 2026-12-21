@@ -1,12 +1,17 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// PeerX Relay Server — Rate Limiter
+// PeerX Relay Server, Rate Limiter
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
 const WINDOW_MS       = 60_000; // 1 minute rolling window
-const MAX_PER_WINDOW  = 60;     // max messages per device per window
-const MAX_PAYLOAD_BYTES = 64 * 1024; // 64 KB max payload
+// A 100 MB attachment travels as ~410 small pieces, each an ordinary message,
+// so the count has to allow for that. The byte budget below is what actually
+// bounds how much a device can push through.
+const MAX_PER_WINDOW  = 1200;    // max messages per device per window
+// Attachments are split into pieces of about 350 KB once encrypted.
+const MAX_PAYLOAD_BYTES = 1024 * 1024; // 1 MB max payload
+const MAX_BYTES_PER_WINDOW = 300 * 1024 * 1024; // 300 MB per device per minute (a 100 MB file is ~140 MB sent)
 
 // ─── In-Memory Store ──────────────────────────────────────────────────────────
 
@@ -23,6 +28,21 @@ const store = new Map<string, RateLimitEntry>();
  * Returns true if the device is allowed to send, false if rate limited.
  * Call this before routing every message.
  */
+// Live game notes come many a second and are never stored: their own allowance.
+const MAX_LIVE_PER_WINDOW = 6000;
+const live = new Map<string, RateLimitEntry>();
+export function checkLiveRate(deviceId: string): boolean {
+  const now = Date.now();
+  const e = live.get(deviceId);
+  if (!e || now - e.windowStart > WINDOW_MS) {
+    live.set(deviceId, { count: 1, windowStart: now });
+    return true;
+  }
+  if (e.count >= MAX_LIVE_PER_WINDOW) return false;
+  e.count++;
+  return true;
+}
+
 export function checkRateLimit(deviceId: string): boolean {
   const now = Date.now();
   const entry = store.get(deviceId);
@@ -66,6 +86,24 @@ export function getWindowResetMs(deviceId: string): number {
   return Math.max(0, WINDOW_MS - elapsed);
 }
 
+// ─── Bandwidth budget ─────────────────────────────────────────────────────────
+// A message count alone would let a client send sixty 3 MB messages a minute.
+
+const byteStore = new Map<string, { bytes: number; windowStart: number }>();
+
+/** Returns true if the device still has byte budget for this message. */
+export function checkByteBudget(deviceId: string, bytes: number): boolean {
+  const now   = Date.now();
+  const entry = byteStore.get(deviceId);
+  if (!entry || now - entry.windowStart > WINDOW_MS) {
+    byteStore.set(deviceId, { bytes, windowStart: now });
+    return true;
+  }
+  if (entry.bytes + bytes > MAX_BYTES_PER_WINDOW) return false;
+  entry.bytes += bytes;
+  return true;
+}
+
 // ─── Payload Size Check ───────────────────────────────────────────────────────
 
 /**
@@ -88,6 +126,7 @@ export function getMaxPayloadBytes(): number {
 
 export function clearDevice(deviceId: string): void {
   store.delete(deviceId);
+  byteStore.delete(deviceId);
 }
 
 export function purgeStaleEntries(): void {
@@ -102,7 +141,6 @@ export function purgeStaleEntries(): void {
   }
 
   if (purged > 0) {
-    console.log(`[rateLimit] purged ${purged} stale entries`);
   }
 }
 

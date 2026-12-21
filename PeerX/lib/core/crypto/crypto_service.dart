@@ -52,6 +52,27 @@ class CryptoService {
     return SecretKey(sharedBytes);
   }
 
+  // ── Relay Handshake Proof ───────────────────────────────────────────────────
+  // Proves to the relay that we own our private key, so nobody else can claim
+  // our device ID. Must match PeerX-relay/src/auth.ts.
+
+  Future<String> signChallenge({
+    required SimpleKeyPair ourKeyPair,
+    required String serverKeyB64,
+    required String nonce,
+    required String deviceId,
+  }) async {
+    final dh = await _x25519.sharedSecretKey(
+      keyPair:         ourKeyPair,
+      remotePublicKey: importPublicKey(serverKeyB64),
+    );
+    final mac = await Hmac.sha256().calculateMac(
+      utf8.encode('peerx-auth-v1|$nonce|$deviceId'),
+      secretKey: dh,
+    );
+    return base64Encode(mac.bytes);
+  }
+
   // ── Encrypt ─────────────────────────────────────────────────────────────────
 
   Future<String> encrypt(String plaintext, SecretKey key) async {
