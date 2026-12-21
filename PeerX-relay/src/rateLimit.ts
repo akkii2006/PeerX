@@ -11,7 +11,7 @@ const WINDOW_MS       = 60_000; // 1 minute rolling window
 const MAX_PER_WINDOW  = 1200;    // max messages per device per window
 // Attachments are split into pieces of about 350 KB once encrypted.
 const MAX_PAYLOAD_BYTES = 1024 * 1024; // 1 MB max payload
-const MAX_BYTES_PER_WINDOW = 300 * 1024 * 1024; // 300 MB per device per minute (a 100 MB file is ~140 MB sent)
+const MAX_BYTES_PER_WINDOW = 1200 * 1024 * 1024; // 1.2 GB per device per minute (a 500 MB file is ~700 MB sent)
 
 // ─── In-Memory Store ──────────────────────────────────────────────────────────
 

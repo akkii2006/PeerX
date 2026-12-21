@@ -9,7 +9,7 @@
 //   {k:"file", id, n, m, s, i, of, b}    piece i of "of", b = base64 bytes
 //   {k:"end"}                            the PeerX person ended it
 
-import { cloudCore, baseStyle, foot } from "./cloudWeb";
+import { cloudCore, baseStyle } from "./cloudWeb";
 
 const chatScript = String.raw`
 const $ = (id) => document.getElementById(id);
@@ -170,7 +170,7 @@ export const chatPage = `<!doctype html>
 <title>PeerX</title>
 <style>${baseStyle}
 body{display:block;background:#000;height:100vh;height:100dvh;overflow:hidden}
-main{max-width:820px;height:100%;margin:0 auto;padding:0;display:flex;flex-direction:column}
+main{position:fixed;top:0;bottom:0;left:0;right:0;max-width:820px;margin:0 auto;padding:0;display:flex;flex-direction:column}
 .logo{padding:18px 20px 0;margin:0}
 .card{flex:1;display:flex;flex-direction:column;min-height:0;background:none;border:0;border-radius:0;padding:0}
 #join{display:none;margin:auto;width:100%;max-width:380px;padding:24px}
@@ -202,7 +202,7 @@ main{max-width:820px;height:100%;margin:0 auto;padding:0;display:flex;flex-direc
 .foot{margin:0;padding:6px 0 10px}
 @media (min-width:900px){
   body{background:#0b0b0f}
-  main{height:calc(100vh - 48px);margin:24px auto;border:1px solid #2c2c2e;border-radius:22px;overflow:hidden;background:#000}
+  main{top:24px;bottom:24px;border:1px solid #2c2c2e;border-radius:22px;overflow:hidden;background:#000}
 }
 </style></head>
 <body><main>
@@ -217,7 +217,6 @@ main{max-width:820px;height:100%;margin:0 auto;padding:0;display:flex;flex-direc
   <input id="pick" type="file" style="display:none">
   <div id="msg">Opening…</div>
 </div>
-${foot}
 </main>
 <script>${cloudCore}${chatScript}</script>
 </body></html>`;
