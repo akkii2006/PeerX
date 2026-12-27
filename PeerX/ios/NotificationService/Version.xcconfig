@@ -1,0 +1,3 @@
+// Pulls in FLUTTER_BUILD_NAME / FLUTTER_BUILD_NUMBER so the extension's version
+// always matches the app (iOS rejects mismatched versions on install).
+#include "../Flutter/Generated.xcconfig"
