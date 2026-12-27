@@ -7,7 +7,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "migrate": "node dist/migrate.js",
-    "test": "tsc && node --test test/pushLimit.test.js test/cloud.test.js test/wire.test.js test/build82.test.js test/news.test.js test/build88.test.js test/mail.test.js"
+    "test": "tsc && node --test test/pushLimit.test.js test/cloud.test.js test/wire.test.js test/build82.test.js test/news.test.js test/build88.test.js test/mail.test.js test/web.test.js"
   },
   "dependencies": {
     "@types/node": "^20.0.0",
@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@types/nodemailer": "^6.4.24",
+    "jsqr": "^1.4.0",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.0.0"
   },

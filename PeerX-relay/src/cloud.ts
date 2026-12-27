@@ -1118,6 +1118,8 @@ export function createCloud(opts: CloudOptions) {
     who(req: IncomingMessage) { load(); return loaded && online() ? who(req) : null; },
     online() { load(); return loaded && online(); },
     isAdmin: (id: string) => id === adminId(),
+    /** For a computer signed in through the phone: requests run as this account. */
+    tokenFor: (id: string) => token(id),
     mailOk(id: string) { load(); const a = has(state.accounts, id); return !!a && !a.mailOff; },
     close() { clearInterval(flushTimer); clearInterval(purgeTimer); flush(); },
   };

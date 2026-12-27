@@ -25,6 +25,11 @@ import { randomBytes } from "crypto";
 import { handleAppUpdate } from "./app_update";
 import { IncomingMessage } from "http";
 import { startWire, wantsWire } from "./wire";
+import { createWeb, Inner } from "./web";
+import { webPageHtml } from "./webCore";
+import { cloudCss, cloudScript } from "./webCloud";
+import { mailCss, mailScript } from "./webMail";
+import { Readable, Writable } from "stream";
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -117,7 +122,7 @@ const cloud = cloudEnabled
       broadcast: broadcastAll,
       pushUpdate: pushAppUpdate,
       mailStats: (id: string) => mail?.stats(id) ?? {},
-      onAccountGone: (id: string) => mail?.accountGone(id),
+      onAccountGone: (id: string) => { mail?.accountGone(id); web?.accountGone(id); },
       root: process.env.CLOUD_ROOT ?? "/mnt/peerx-cloud",
       requireMount: process.env.CLOUD_REQUIRE_MOUNT !== "0",
       adminId: process.env.CLOUD_ADMIN_ID || undefined,
@@ -186,6 +191,70 @@ mail = cloud && (process.env.MAIL ?? "on").toLowerCase() !== "off"
 // Made now, so it can be copied into the Cloudflare Worker before any mail comes.
 if (mail) { try { mailSecret(); } catch {} }
 
+// ─── PeerX Cloud and Mail on a computer ──────────────────────────────────────
+
+/** Runs a Cloud or Mail request here, as if it came in (for /web/x). */
+const inner: Inner = (method, p, headers, body) => new Promise((resolve) => {
+  const req = Readable.from(body.length ? [body] : []) as any;
+  req.method = method;
+  req.url = p;
+  req.headers = { ...headers, "content-length": String(body.length) };
+  req.socket = { remoteAddress: "web" };
+  const chunks: Buffer[] = [];
+  let status = 200, type = "application/json", done = false;
+  const res = new Writable({ write(c, _e, cb) { chunks.push(Buffer.from(c)); cb(); } }) as any;
+  res.headersSent = false;
+  res.statusCode = 200;
+  res.writeHead = (s: number, h?: Record<string, unknown>) => {
+    status = s;
+    const ct = h && (h["Content-Type"] ?? h["content-type"]);
+    if (ct) type = String(ct);
+    res.headersSent = true;
+    return res;
+  };
+  res.setHeader = (k: string, v: unknown) => { if (k.toLowerCase() === "content-type") type = String(v); };
+  const finish = (r: { status: number; type: string; body: Buffer }) => { if (!done) { done = true; resolve(r); } };
+  res.on("finish", () => finish({ status, type, body: Buffer.concat(chunks) }));
+  const timer = setTimeout(() => finish({ status: 504, type: "application/json", body: Buffer.from('{"error":"Took too long"}') }), 120_000);
+  res.on("finish", () => clearTimeout(timer));
+  if (!(cloud?.handle(req, res)) && !(mail?.handle(req, res))) { clearTimeout(timer); finish({ status: 404, type: "application/json", body: Buffer.from('{"error":"Not found"}') }); }
+});
+
+const web = cloud
+  ? createWeb({
+      root: process.env.CLOUD_ROOT ?? "/mnt/peerx-cloud",
+      who: (req: IncomingMessage) => cloud.who(req),
+      tokenFor: (id: string) => cloud.tokenFor(id),
+      inner,
+    })
+  : null;
+
+/** The two web apps. Each gets its own nonce so only its own script runs. */
+function sendWebApp(res: http.ServerResponse, which: "cloud" | "mail") {
+  const nonce = randomBytes(18).toString("base64");
+  const { html, csp } = which === "cloud"
+    ? webPageHtml("PeerX Cloud", cloudCss, cloudScript, nonce)
+    : webPageHtml("PeerX Mail", mailCss, mailScript, nonce, "blob: data: https:");
+  res.writeHead(200, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": csp,
+  });
+  res.end(html);
+}
+function webAppFor(req: IncomingMessage): "cloud" | "mail" | null {
+  const host = String(req.headers.host ?? "").toLowerCase().replace(/:\d+$/, "");
+  const q = (req.url ?? "").split("?")[1] ?? "";
+  if (host === "cloud.peerx.win" || (!req.headers["cf-ray"] && /(^|&)app=cloud(&|$)/.test(q))) return "cloud";
+  if (host === "mail.peerx.win" || (!req.headers["cf-ray"] && /(^|&)app=mail(&|$)/.test(q))) return "mail";
+  return null;
+}
+
 // ─── HTTP Request Handler ─────────────────────────────────────────────────────
 
 server.on("request", (req, res) => {
@@ -197,6 +266,11 @@ server.on("request", (req, res) => {
     if (allow === "short") { sendPage(res, shortPage); return; }
   }
   if (url.startsWith("/c/") && req.method === "GET") { sendPage(res, chatPage, "'self'"); return; }
+  if ((url === "/" || url.startsWith("/?")) && req.method === "GET") {
+    const which = webAppFor(req);
+    if (which && web) { sendWebApp(res, which); return; }
+  }
+  if (web?.handle(req, res)) return;
 
   // Through Cloudflare (which unlocks TLS) only what is public anyway: shared
   // Cloud links and their page, health, app downloads. PeerZ and Cloud
