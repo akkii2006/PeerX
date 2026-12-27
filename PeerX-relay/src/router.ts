@@ -15,6 +15,7 @@ import {
   QueuedMessage,
 } from "./types";
 import {
+  androidPushTokens,
   getSocket,
   enqueue,
   drainQueue,
@@ -944,6 +945,20 @@ function sealNews(text: string, theirPub: string): string {
 }
 
 /** Sends [text] from "PeerX" to every phone. Returns how many it went to. */
+/**
+ * Asks every Android phone to download the newest PeerX now (it doesn't
+ * install it: each person does that when they like). A data-only push, no
+ * words: the phone wakes, fetches the APK from this server, checks it and
+ * says it's ready. Returns how many phones were asked.
+ */
+export function pushAppUpdate(): number {
+  const tokens = androidPushTokens();
+  for (const token of tokens) {
+    void sendFcm({ token, data: { pxupdate: "1" }, android: { priority: "HIGH", ttl: "86400s" } });
+  }
+  return tokens.length;
+}
+
 export function broadcastAll(text: string): number {
   const nodeCrypto = require("crypto") as typeof import("crypto");
   const k = newsKeys();

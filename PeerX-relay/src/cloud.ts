@@ -33,7 +33,6 @@ const MAX_LMETA = 4 * 1024;
 const MAX_JSON = 256 * 1024;
 const TOKEN_MS = 12 * 3600_000;
 const INVITE_MS = 30 * DAY;
-const IDLE_MS = 365 * DAY;
 const PENDING_MS = 7 * DAY;
 const ID_RE = /^(c|PeerX)-[0-9a-f]{20}$/;
 /** Cloud IDs used to start "c-"; they are "PeerX-" now. Both log in. */
@@ -47,19 +46,22 @@ const FILE_RE = /^[A-Za-z0-9_-]{22}$/;
 const LINK_RE = /^[A-Za-z0-9_-]{16}$/;
 const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
+/** No "last used" and no invite code: the server doesn't track when people
+ *  use their account, or which invite brought them. */
 type Account = {
-  pub: string; quota: number; used: number; at: number; lastActive: number;
-  code?: string; linksOff?: boolean; sharesOff?: boolean;
+  pub: string; quota: number; used: number; at: number;
+  linksOff?: boolean; sharesOff?: boolean; mailOff?: boolean;
 };
 /** [share]: in a shared folder; [by]: who added it (an account or member id). */
 type CloudFile = { owner: string; size: number; chunks: number; meta: string; at: number; done: boolean; got: number[]; share?: string; by?: string };
-type Member = { secret: string; at: number; lastActive: number; web: boolean };
+type Member = { secret: string; at: number; web: boolean };
 type ShareInvite = { at: number; expires: number; max: number; joined: number };
 /** A shared folder: its files count toward the owner's storage. [meta] is sealed with the folder's key. */
 type Share = { owner: string; at: number; meta: string; members: Record<string, Member>; invites: Record<string, ShareInvite> };
 /** A short link: only a lookup tag and the sealed address are kept. */
 type Short = { owner: string; ct: string; at: number; expires: number; pw: boolean };
-type Invite = { quota: number; at: number; expires: number; usedBy?: string; cancelled?: boolean };
+/** [used]: only that it was used, never by whom. */
+type Invite = { quota: number; at: number; expires: number; used?: boolean; cancelled?: boolean };
 type Link = { owner: string; file: string; at: number; expires: number; max: number; downloads: number; lmeta: string };
 type State = {
   admin?: string;
@@ -94,6 +96,12 @@ export type CloudOptions = {
   setServerText?: (notice: string, desc: string) => void;
   /** A message from "PeerX" to every phone; returns how many. */
   broadcast?: (text: string) => number;
+  /** Asks every Android phone to download the newest app now. */
+  pushUpdate?: () => number;
+  /** Mail counts for an account, for the admin's list (never contents). */
+  mailStats?: (id: string) => Record<string, unknown>;
+  /** An account was deleted: its Mail goes too. */
+  onAccountGone?: (id: string) => void;
 };
 
 export function createCloud(opts: CloudOptions) {
@@ -133,6 +141,25 @@ export function createCloud(opts: CloudOptions) {
     fs.mkdirSync(FILES, { recursive: true, mode: 0o700 });
     loaded = true;
     migrateIds();
+    forgetTracking();
+  }
+
+  /** Older servers kept when each account was last used, which invite code
+   *  each account came from (and who used it), and when shared-folder members
+   *  were last around. None of it is kept now: wiped here, once. */
+  function forgetTracking(): void {
+    let gone = false;
+    for (const a of Object.values(state.accounts) as any[]) {
+      if ("lastActive" in a) { delete a.lastActive; gone = true; }
+      if ("code" in a) { delete a.code; gone = true; }
+    }
+    for (const i of Object.values(state.invites) as any[]) {
+      if ("usedBy" in i) { if (i.usedBy) i.used = true; delete i.usedBy; gone = true; }
+    }
+    for (const x of Object.values(shares())) {
+      for (const m of Object.values(x.members) as any[]) if ("lastActive" in m) { delete m.lastActive; gone = true; }
+    }
+    if (gone) { changed(); flush(); }
   }
 
   /** Old "c-" Cloud IDs become "PeerX-": in the records and the folders. */
@@ -153,7 +180,6 @@ export function createCloud(opts: CloudOptions) {
     if (state.admin) state.admin = canonId(state.admin);
     for (const f of Object.values(state.files)) { f.owner = canonId(f.owner); if (f.by) f.by = canonId(f.by); }
     for (const l of Object.values(state.links)) l.owner = canonId(l.owner);
-    for (const i of Object.values(state.invites)) if (i.usedBy) i.usedBy = canonId(i.usedBy);
     for (const x of Object.values(shares())) x.owner = canonId(x.owner);
     for (const x of Object.values(shorts())) x.owner = canonId(x.owner);
     changed();
@@ -194,7 +220,7 @@ export function createCloud(opts: CloudOptions) {
   }
   const capacity = () => Math.max(0, driveTotal() - reserve);
   const usedTotal = () => Object.values(state.accounts).reduce((a, x) => a + x.used, 0);
-  const liveInvite = (i: Invite) => !i.usedBy && !i.cancelled && i.expires > now();
+  const liveInvite = (i: Invite) => !i.used && !i.cancelled && i.expires > now();
   /** Promised to people: every account's storage plus codes not used yet. */
   function given(): number {
     let n = 0;
@@ -234,6 +260,7 @@ export function createCloud(opts: CloudOptions) {
     delete state.accounts[id];
     try { fs.rmSync(path.join(FILES, id), { recursive: true, force: true }); } catch {}
     changed();
+    try { opts.onAccountGone?.(id); } catch {}
   }
 
   function purge(): void {
@@ -246,11 +273,9 @@ export function createCloud(opts: CloudOptions) {
       for (const [iid, i] of Object.entries(x.invites)) if (t > i.expires + DAY) { delete x.invites[iid]; changed(); }
     }
     for (const [code, i] of Object.entries(state.invites)) {
-      if (!i.usedBy && (i.cancelled || i.expires < t - 30 * DAY)) { delete state.invites[code]; changed(); }
+      if (!i.used && (i.cancelled || i.expires < t - 30 * DAY)) { delete state.invites[code]; changed(); }
     }
-    for (const [id, a] of Object.entries(state.accounts)) {
-      if (id !== adminId() && t - a.lastActive > IDLE_MS) dropAccount(id);
-    }
+    // No account is ever removed for not being used: only by its owner or the admin.
   }
 
   const adminId = () => (opts.adminId ? canonId(opts.adminId) : state.admin);
@@ -330,7 +355,7 @@ export function createCloud(opts: CloudOptions) {
     const a = account(id);
     return {
       id, quota: a.quota, used: a.used, admin: id === adminId(),
-      lastActive: a.lastActive, deleteAt: id === adminId() ? 0 : a.lastActive + IDLE_MS, linksOff: !!a.linksOff,
+      linksOff: !!a.linksOff, mailOff: !!a.mailOff,
     };
   }
 
@@ -367,8 +392,8 @@ export function createCloud(opts: CloudOptions) {
       quota = inv.quota;
     }
     const t = now();
-    state.accounts[id] = { pub, quota, used: 0, at: t, lastActive: t, ...(inv ? { code } : {}) };
-    if (inv) inv.usedBy = id;
+    state.accounts[id] = { pub, quota, used: 0, at: t };
+    if (inv) inv.used = true;
     if (first && !opts.adminId) state.admin = id;
     changed();
     flush();
@@ -394,8 +419,6 @@ export function createCloud(opts: CloudOptions) {
     const a = has(state.accounts, id);
     if (!n || n.id !== id || n.until < now() || !a) throw new Fail(403, "Log in failed. Try again");
     if (!checkSig(a.pub, `peerx-cloud-login|${rawId}|${nonce}`, sig)) throw new Fail(403, "That key doesn't match this Cloud ID");
-    a.lastActive = now();
-    changed();
     return { ...myself(id), token: token(id) };
   }
 
@@ -566,12 +589,13 @@ export function createCloud(opts: CloudOptions) {
   function overview(me: string) {
     needAdmin(me);
     const people = Object.entries(state.accounts).map(([id, a]) => ({
-      id, quota: a.quota, used: a.used, at: a.at, lastActive: a.lastActive, code: a.code ? showCode(a.code) : "", linksOff: !!a.linksOff, admin: id === adminId(),
+      id, quota: a.quota, used: a.used, at: a.at, linksOff: !!a.linksOff, mailOff: !!a.mailOff, admin: id === adminId(),
+      ...(opts.mailStats?.(id) ?? {}),
       shares: Object.values(shares()).filter((x) => x.owner === id).length, sharesOff: !!a.sharesOff,
     }));
     const invites = Object.entries(state.invites)
       .filter(([, i]) => !i.cancelled)
-      .map(([c, i]) => ({ code: showCode(c), quota: i.quota, at: i.at, expires: i.expires, used: !!i.usedBy, usedBy: i.usedBy ?? "", expired: !i.usedBy && i.expires <= now() }));
+      .map(([c, i]) => ({ code: showCode(c), quota: i.quota, at: i.at, expires: i.expires, used: !!i.used, expired: !i.used && i.expires <= now() }));
     const sharedFolders = Object.keys(shares()).length;
     const sharedMembers = Object.values(shares()).reduce((n, x) => n + Object.keys(x.members).length, 0);
     return { driveTotal: driveTotal(), driveFree: driveFree(), capacity: capacity(), given: given(), left: left(), reserve, people, invites, sharedFolders, sharedMembers, ...(opts.extraStats?.() ?? {}) };
@@ -594,7 +618,7 @@ export function createCloud(opts: CloudOptions) {
   function cancelInvite(me: string, body: any) {
     needAdmin(me);
     const i = has(state.invites, normCode(body.code));
-    if (!i || i.usedBy) throw new Fail(404, "No such code");
+    if (!i || i.used) throw new Fail(404, "No such code");
     i.cancelled = true;
     changed();
     return { ok: true };
@@ -677,7 +701,6 @@ export function createCloud(opts: CloudOptions) {
         const want = Buffer.from(m.secret);
         const got = Buffer.from(sha(secret));
         if (want.length === got.length && timingSafeEqual(want, got)) {
-          if (now() - m.lastActive > 3600_000) { m.lastActive = now(); changed(); }
           return { x, by: id, owner: false };
         }
       }
@@ -712,7 +735,7 @@ export function createCloud(opts: CloudOptions) {
   function sharePeople(me: string, sid: string) {
     const x = ownShare(me, sid);
     return {
-      members: Object.entries(x.members).map(([id, m]) => ({ id, at: m.at, lastActive: m.lastActive, web: m.web })),
+      members: Object.entries(x.members).map(([id, m]) => ({ id, at: m.at, web: m.web })),
       invites: Object.entries(x.invites).map(([id, i]) => ({ id, at: i.at, expires: i.expires, max: i.max, joined: i.joined })),
     };
   }
@@ -747,7 +770,7 @@ export function createCloud(opts: CloudOptions) {
     if (Object.keys(x.members).length >= 500) throw new Fail(403, "This shared folder is full");
     const id = `m-${randomBytes(12).toString("base64url")}`;
     const secret = randomBytes(24).toString("base64url");
-    x.members[id] = { secret: sha(secret), at: now(), lastActive: now(), web };
+    x.members[id] = { secret: sha(secret), at: now(), web };
     i.joined++;
     changed();
     flush();
@@ -1016,6 +1039,19 @@ export function createCloud(opts: CloudOptions) {
           if (limited(`bc:${me}`, 5, 3600_000)) throw new Fail(429, "Up to 5 of these an hour");
           return reply(200, { sent: opts.broadcast?.(text) ?? 0 });
         }
+        if (p === "/cloud/admin/pushupdate") {
+          needAdmin(me);
+          if (limited(`pu:${me}`, 3, 3600_000)) throw new Fail(429, "Up to 3 of these an hour");
+          return reply(200, { sent: opts.pushUpdate?.() ?? 0 });
+        }
+        if (p === "/cloud/admin/mail") {
+          needAdmin(me);
+          const a = has(state.accounts, canonId(str(body.id, 40)));
+          if (!a) throw new Fail(404, "No such account");
+          a.mailOff = body.off === true;
+          changed();
+          return reply(200, { ok: true });
+        }
         if (p === "/cloud/admin/chatlinks") { needAdmin(me); opts.setChatLinksOff?.(body.off === true); return reply(200, { ok: true }); }
         if (p === "/cloud/shares") return reply(200, newShare(me, body));
         if (parts[1] === "shares" && parts.length === 4) {
@@ -1078,6 +1114,11 @@ export function createCloud(opts: CloudOptions) {
     handle,
     flush,
     purge,
+    /** For PeerX Mail: who a request is signed in as, and the account's state. */
+    who(req: IncomingMessage) { load(); return loaded && online() ? who(req) : null; },
+    online() { load(); return loaded && online(); },
+    isAdmin: (id: string) => id === adminId(),
+    mailOk(id: string) { load(); const a = has(state.accounts, id); return !!a && !a.mailOff; },
     close() { clearInterval(flushTimer); clearInterval(purgeTimer); flush(); },
   };
 }

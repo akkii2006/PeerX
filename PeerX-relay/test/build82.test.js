@@ -66,7 +66,7 @@ test("new Cloud IDs start PeerX-; old c- IDs are moved over and still log in", a
   fs.writeFileSync(path.join(root, "files", k.legacyId, "AAAAAAAAAAAAAAAAAAAAAA", "0"), "x");
   fs.writeFileSync(path.join(root, "cloud.json"), JSON.stringify({
     admin: k.legacyId,
-    accounts: { [k.legacyId]: { pub: k.pub, quota: 5 * MB, used: 1, at: 1, lastActive: Date.now() } },
+    accounts: { [k.legacyId]: { pub: k.pub, quota: 5 * MB, used: 1, at: 1 } },
     files: { AAAAAAAAAAAAAAAAAAAAAA: { owner: k.legacyId, size: 1, chunks: 1, meta: "m", at: 1, done: true, got: [1] } },
     invites: {}, links: {},
   }));

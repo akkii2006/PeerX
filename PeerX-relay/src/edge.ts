@@ -5,7 +5,7 @@ export function edgeAllows(host: string, url: string, upgrade = false): "ok" | "
   const h = host.toLowerCase().replace(/:\d+$/, "");
   const path = url.split("?")[0];
   if (h === "public.peerx.win") return !upgrade && (path.startsWith("/s/") || path.startsWith("/cloud/l/")) ? "ok" : "no";
-  if (h === "cloud.peerx.win") return !upgrade && (path.startsWith("/f/") || path.startsWith("/pub/f/")) ? "ok" : "no";
+  if (h === "cloud.peerx.win") return !upgrade && (path.startsWith("/f/") || path.startsWith("/pub/f/") || path.startsWith("/mail/confirm/")) ? "ok" : "no";
   if (h === "chat.peerx.win") return (upgrade ? path === "/pub/c/ws" : path.startsWith("/c/")) ? "ok" : "no";
   if (/^[a-z0-9]{5}\.peerx\.win$/.test(h) && h !== "relay.peerx.win") {
     if (upgrade) return "no";

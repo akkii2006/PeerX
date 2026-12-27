@@ -119,6 +119,15 @@ export function getPushPlatform(deviceId: string): string | undefined {
   return pushPlatforms.get(deviceId);
 }
 
+/** Every Android phone's push token (for "download the new version now"). */
+export function androidPushTokens(): string[] {
+  const out: string[] = [];
+  for (const [id, token] of pushTokens) {
+    if (pushPlatforms.get(id) === "android" && token) out.push(token);
+  }
+  return out;
+}
+
 export function getPushToken(deviceId: string): string | undefined {
   return pushTokens.get(deviceId);
 }

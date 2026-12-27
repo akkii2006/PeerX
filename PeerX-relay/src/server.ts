@@ -11,7 +11,7 @@ import { purgeExpiredQueue, purgeDeliveredIds } from "./presence";
 import { purgeStaleEntries } from "./rateLimit";
 import { flushNow } from "./persist";
 import { ConnectedPeer } from "./types";
-import { onOpen, onMessage, onClose, warmFcm, sendNotice, sendFcm, broadcastAll, initNews } from "./router";
+import { onOpen, onMessage, onClose, warmFcm, sendNotice, sendFcm, broadcastAll, initNews, pushAppUpdate } from "./router";
 import { createChatLinks } from "./chatlink";
 import { chatPage } from "./chatWeb";
 import { sendPage, shortPage } from "./cloudWeb";
@@ -20,6 +20,8 @@ import { edgeAllows } from "./edge";
 import { refreshAlias, refreshNotice } from "./migration";
 import { handlePeerz, flushPeerz, peerzEnabled } from "./peerz";
 import { createCloud, cloudEnabled } from "./cloud";
+import { createMail } from "./mail";
+import { randomBytes } from "crypto";
 import { handleAppUpdate } from "./app_update";
 import { IncomingMessage } from "http";
 import { startWire, wantsWire } from "./wire";
@@ -100,9 +102,12 @@ const chatLinks = createChatLinks({
   },
 });
 
+// Made just below; Cloud asks it for counts and tells it when an account goes.
+let mail: ReturnType<typeof createMail> | null = null;
+
 const cloud = cloudEnabled
   ? createCloud({
-      extraStats: () => ({ ...chatLinks.stats(), notice: readMessage(NOTICE_FILE, 280, false) ?? "", desc: readMessage(DESC_FILE, 2000, true) ?? "" }),
+      extraStats: () => ({ ...chatLinks.stats(), ...(mail?.ipStatus() ?? {}), notice: readMessage(NOTICE_FILE, 280, false) ?? "", desc: readMessage(DESC_FILE, 2000, true) ?? "" }),
       setChatLinksOff: chatLinks.setOff,
       setServerText: (notice: string, desc: string) => {
         fs.mkdirSync(MESSAGE_DIR, { recursive: true });
@@ -110,12 +115,76 @@ const cloud = cloudEnabled
         fs.writeFileSync(DESC_FILE, desc.slice(0, 2000));
       },
       broadcast: broadcastAll,
+      pushUpdate: pushAppUpdate,
+      mailStats: (id: string) => mail?.stats(id) ?? {},
+      onAccountGone: (id: string) => mail?.accountGone(id),
       root: process.env.CLOUD_ROOT ?? "/mnt/peerx-cloud",
       requireMount: process.env.CLOUD_REQUIRE_MOUNT !== "0",
       adminId: process.env.CLOUD_ADMIN_ID || undefined,
       ...(process.env.CLOUD_CAPACITY_MB ? { capacity: Number(process.env.CLOUD_CAPACITY_MB) * 1024 * 1024, reserve: 0 } : {}),
     })
   : null;
+
+// ─── PeerX Mail ───────────────────────────────────────────────────────────────
+//
+// Lives on the Cloud drive, next to Cloud. The secret the Cloudflare Worker
+// sends is made here once (mail/in.secret); the signing key is the DKIM key
+// published as px1._domainkey.
+
+const CLOUD_ROOT = process.env.CLOUD_ROOT ?? "/mnt/peerx-cloud";
+const MAIL_ROOT = path.join(CLOUD_ROOT, "mail");
+function mailSecret(): string | undefined {
+  if (!cloud?.online()) return undefined;
+  const f = path.join(MAIL_ROOT, "in.secret");
+  try {
+    return fs.readFileSync(f, "utf8").trim();
+  } catch {
+    fs.mkdirSync(MAIL_ROOT, { recursive: true, mode: 0o700 });
+    const s = randomBytes(24).toString("base64url");
+    fs.writeFileSync(f, s, { mode: 0o600 });
+    return s;
+  }
+}
+function readDkim(): string | undefined {
+  try { return fs.readFileSync(process.env.MAIL_DKIM_KEY ?? "/var/lib/peerx-relay/mail/dkim.pem", "utf8"); } catch { return undefined; }
+}
+mail = cloud && (process.env.MAIL ?? "on").toLowerCase() !== "off"
+  ? createMail({
+      root: MAIL_ROOT,
+      who: (req: IncomingMessage) => cloud.who(req),
+      isAdmin: (id: string) => cloud.isAdmin(id),
+      accountOk: (id: string) => cloud.mailOk(id),
+      online: () => cloud.online(),
+      get inSecret() { return mailSecret(); },
+      dkimKey: readDkim(),
+      dkimSelector: "px1",
+      confirmBase: "https://cloud.peerx.win",
+      dnsToken: process.env.CF_DNS_TOKEN || undefined,
+      // Tests: outgoing mail into a folder instead of the internet, no IP check.
+      ...(process.env.MAIL_TEST_SINK ? {
+        deliver: async (from: string, to: string[], raw: Buffer) => {
+          fs.mkdirSync(process.env.MAIL_TEST_SINK!, { recursive: true });
+          fs.writeFileSync(path.join(process.env.MAIL_TEST_SINK!, `${Date.now()}-${randomBytes(4).toString("hex")}.json`), JSON.stringify({ from, to, raw: raw.toString("utf8") }));
+          return { ok: true as const };
+        },
+        publicIp: async () => null,
+      } : {}),
+      // Each Mail account's own channel: never the phone's PeerX push token.
+      push: (topic: string, data: Record<string, string>, alert: boolean) => void sendFcm(alert
+        ? {
+            topic, data,
+            android: { priority: "high", ttl: "86400s" },
+            apns: { headers: { "apns-priority": "10", "apns-push-type": "alert" }, payload: { aps: { alert: { title: "PeerX Mail", body: "New mail" }, "mutable-content": 1, sound: "default" } } },
+          }
+        : {
+            topic, data,
+            android: { priority: "high", ttl: "86400s" },
+            apns: { headers: { "apns-priority": "5", "apns-push-type": "background" }, payload: { aps: { "content-available": 1 } } },
+          }),
+    } as any)
+  : null;
+// Made now, so it can be copied into the Cloudflare Worker before any mail comes.
+if (mail) { try { mailSecret(); } catch {} }
 
 // ─── HTTP Request Handler ─────────────────────────────────────────────────────
 
@@ -132,7 +201,7 @@ server.on("request", (req, res) => {
   // Through Cloudflare (which unlocks TLS) only what is public anyway: shared
   // Cloud links and their page, health, app downloads. PeerZ and Cloud
   // accounts go through the private address.
-  if (req.headers["cf-ray"] && (url.startsWith("/pz/") || (url.startsWith("/cloud/") && !url.startsWith("/cloud/l/")))) {
+  if (req.headers["cf-ray"] && (url.startsWith("/pz/") || (url.startsWith("/cloud/") && !url.startsWith("/cloud/l/")) || (url.startsWith("/mail/") && !url.startsWith("/mail/in") && !url.startsWith("/mail/confirm/")))) {
     res.writeHead(403, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Use the private address" }));
     return;
@@ -140,6 +209,7 @@ server.on("request", (req, res) => {
   if (handlePeerz(req, res)) return;
   if (handleAppUpdate(req, res)) return;
   if (cloud?.handle(req, res)) return;
+  if (mail?.handle(req, res)) return;
 
   // GET /health
   if (url === "/health" && req.method === "GET") {
@@ -281,6 +351,7 @@ function shutdown(_signal: string): void {
   flushNow();
   flushPeerz();
   cloud?.close();
+  mail?.close();
   chatLinks.close();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3_000).unref();

@@ -27,8 +27,7 @@ function seal(key, plain) {
   return Buffer.concat([iv, ct, c.getAuthTag()]);
 }
 
-async function start(opts = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "cloud-"));
+async function start(opts = {}, root = fs.mkdtempSync(path.join(os.tmpdir(), "cloud-"))) {
   const cloud = createCloud({ root, requireMount: false, capacity: 1024 * MB, reserve: 0, ...opts });
   const server = http.createServer((req, res) => {
     if (!cloud.handle(req, res)) { res.writeHead(404); res.end(); }
@@ -224,7 +223,7 @@ test("shared links: open, count, expire, run out, turn off", async () => {
   } finally { c.done(); }
 });
 
-test("unused for a year: the account is deleted (not the admin's)", async () => {
+test("no tracking: unused accounts stay, nothing says when they were used or which invite brought them", async () => {
   let now = Date.now();
   const c = await start({ now: () => now });
   try {
@@ -234,11 +233,45 @@ test("unused for a year: the account is deleted (not the admin's)", async () => 
     const inv = (await c.call("POST", "/cloud/admin/invite", { quota: 100 * MB }, t)).body;
     const friend = keyPair();
     const r = await c.register(friend, inv.code);
-    assert.ok(r.body.deleteAt > now);
-    now += 366 * 86400_000;
+    assert.equal(r.body.deleteAt, undefined);
+    assert.equal(r.body.lastActive, undefined);
+    now += 400 * 86400_000;
     c.cloud.purge();
-    const ids = (await c.call("GET", "/cloud/admin", undefined, (await c.login(me)).body.token)).body.people.map((p) => p.id);
-    assert.deepEqual(ids, [me.id]);
+    const ov = (await c.call("GET", "/cloud/admin", undefined, (await c.login(me)).body.token)).body;
+    assert.deepEqual(ov.people.map((p) => p.id).sort(), [me.id, friend.id].sort(), "nobody is removed for not using it");
+    for (const p of ov.people) {
+      assert.equal(p.lastActive, undefined);
+      assert.equal(p.code, undefined);
+    }
+    const used = ov.invites.find((i) => i.code === inv.code);
+    assert.equal(used.used, true);
+    assert.equal(used.usedBy, undefined, "only that it was used, not by whom");
+    c.cloud.flush();
+    const saved = fs.readFileSync(path.join(c.root, "cloud.json"), "utf8");
+    assert.ok(!saved.includes("lastActive") && !saved.includes("usedBy") && !saved.includes(friend.id + '"}'), "nothing on disk either");
+  } finally { c.done(); }
+});
+
+test("old tracking left by an earlier server is wiped when it starts", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "cloudold-"));
+  const k = keyPair();
+  fs.writeFileSync(path.join(root, "cloud.json"), JSON.stringify({
+    admin: k.id,
+    accounts: { [k.id]: { pub: k.pub, quota: 5 * MB, used: 0, at: 1, lastActive: 123, code: "ABCD" } },
+    files: {}, links: {}, shorts: {},
+    invites: { WXYZ: { quota: MB, at: 1, expires: 2, usedBy: k.id } },
+    shares: { s: { owner: k.id, at: 1, meta: "", members: { "m-x": { secret: "s", at: 1, lastActive: 5, web: false } }, invites: {} } },
+  }));
+  const c = await start({}, root);
+  try {
+    await c.login(k);
+    c.cloud.flush();
+    const saved = JSON.parse(fs.readFileSync(path.join(root, "cloud.json"), "utf8"));
+    assert.equal(saved.accounts[k.id].lastActive, undefined);
+    assert.equal(saved.accounts[k.id].code, undefined);
+    assert.equal(saved.invites.WXYZ.usedBy, undefined);
+    assert.equal(saved.invites.WXYZ.used, true);
+    assert.equal(saved.shares.s.members["m-x"].lastActive, undefined);
   } finally { c.done(); }
 });
 
