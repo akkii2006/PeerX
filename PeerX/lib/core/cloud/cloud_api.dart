@@ -154,8 +154,9 @@ class CloudApi {
   // [member] is "id.secret" for someone in the folder without an account;
   // null means the signed-in owner.
 
-  Future<http.Response> _send(String method, String path, {Map<String, dynamic>? body, Uint8List? bytes, String? member, Duration timeout = const Duration(seconds: 30)}) {
+  Future<http.Response> _send(String method, String path, {Map<String, dynamic>? body, Uint8List? bytes, String? member, Duration timeout = const Duration(seconds: 30), Map<String, String>? headers}) {
     final req = http.Request(method, _u(path));
+    if (headers != null) req.headers.addAll(headers);
     if (member != null) {
       req.headers['authorization'] = 'Member $member';
     } else if (_token != null) {
@@ -194,6 +195,9 @@ class CloudApi {
         final r = await _send(method, path, body: body ?? (method == 'POST' ? {} : null), timeout: const Duration(seconds: 40));
         return _decode(r);
       });
+
+  /// JSON, signed in, with extra headers.
+  Future<Map<String, dynamic>> mailJsonHeaders(String method, String path, Map<String, String> headers) => _authed(() async => _decode(await _send(method, path, headers: headers)));
 
   /// Bytes to or from PeerX Mail, signed in.
   Future<Uint8List> mailBytes(String method, String path, [Uint8List? bytes]) => _authed(() async {

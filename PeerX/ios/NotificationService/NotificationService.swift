@@ -192,6 +192,10 @@ func displayText(_ text: String) -> String {
     }
     if text.hasPrefix("\u{12}pzfr:") { return "PeerZ friend request" }
     if text.hasPrefix("\u{16}cloud:") { return "☁️ Cloud Storage invite" }
+    if text.hasPrefix("\u{17}watch:") {
+        let ti = (jsonOf(String(text.dropFirst(7)))?["ti"] as? String) ?? ""
+        return ti.isEmpty ? "Watch together" : "Watch together: \(String(ti.prefix(80)))"
+    }
     if text.hasPrefix("\u{13}gm:") {
         let n = (jsonOf(String(text.dropFirst(4)))?["n"] as? String) ?? ""
         return n.isEmpty ? "Game invite" : "Wants to play \(String(n.prefix(30)))"

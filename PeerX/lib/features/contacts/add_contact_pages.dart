@@ -7,6 +7,7 @@ import 'dart:async';
 import '../../core/identity/add_link.dart';
 import '../../core/web/web_login.dart';
 import '../web/web_login_pages.dart';
+import '../auth/authenticator_page.dart';
 import '../../core/identity/identity_service.dart';
 import '../../core/relay/relay_service.dart';
 import '../../core/settings/settings_service.dart';
@@ -141,6 +142,17 @@ class _ScanPageState extends State<ScanPage> with SingleTickerProviderStateMixin
     for (final code in cap.barcodes) {
       final raw = code.rawValue;
       if (raw == null) continue;
+      // A sign-in code for the authenticator (otpauth://) works here too.
+      if (otpFromScan(raw) != null) {
+        _done = true;
+        Haptics.success();
+        final nav = Navigator.of(context);
+        nav.pop();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (nav.mounted) unawaited(openAuthenticator(nav.context, scanned: raw));
+        });
+        return;
+      }
       // A computer's PeerX Cloud / Mail sign-in code works here too.
       final web = WebLink.parse(raw);
       if (web != null) {
@@ -316,7 +328,7 @@ class _AddByIdPageState extends State<AddByIdPage> {
     Widget field(TextEditingController ctrl, String label, String hint, {Widget? suffix, bool mono = false}) => Padding(
           padding: const EdgeInsets.only(bottom: Space.l),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(padding: const EdgeInsets.only(left: Space.l, bottom: Space.s), child: Text(label.toUpperCase(), style: PxType.footnote.copyWith(color: c.secondaryLabel))),
+            Padding(padding: const EdgeInsets.only(left: Space.l, bottom: Space.s), child: Text(label, style: PxType.footnote.copyWith(color: c.secondaryLabel))),
             TextField(
               controller: ctrl,
               style: PxType.body.copyWith(color: c.label, fontFamily: mono ? 'monospace' : null),

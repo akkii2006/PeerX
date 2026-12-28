@@ -1,3 +1,4 @@
+import '../../core/watch/watch.dart';
 import 'dart:async';
 import '../../core/identity/identity_service.dart';
 import 'dart:io';
@@ -122,6 +123,17 @@ class _SharePageState extends State<SharePage> {
 
   Future<void> _send() async {
     if (_picked.isEmpty || _sending) return;
+    // A YouTube link on its own: watch it together, or just send the link.
+    var watch = false;
+    if (_hasText && widget.share.files.isEmpty && youTubeId(widget.share.text) != null) {
+      bool? pick;
+      await showActions(context, actions: [
+        PxAction('Watch together', () => pick = true),
+        PxAction('Send link', () => pick = false),
+      ]);
+      if (pick == null || !mounted) return;
+      watch = pick!;
+    }
     Haptics.send();
     final chosen = [for (final t in _targets) if (_picked.contains(t.id)) t];
     setState(() {
@@ -204,7 +216,7 @@ class _SharePageState extends State<SharePage> {
     if (_hasText) {
       for (final t in chosen) {
         if (failed.contains(t.name)) continue;
-        final err = await sendTextTo(t.id, widget.share.text.trim());
+        final err = watch ? await WatchHub.start(t.id, widget.share.text.trim(), sendTextTo) : await sendTextTo(t.id, widget.share.text.trim());
         step();
         if (err != null) failed.add(t.name);
       }

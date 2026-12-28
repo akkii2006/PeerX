@@ -7,12 +7,13 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "migrate": "node dist/migrate.js",
-    "test": "tsc && node --test test/pushLimit.test.js test/cloud.test.js test/wire.test.js test/build82.test.js test/news.test.js test/build88.test.js test/mail.test.js test/web.test.js"
+    "test": "tsc && node --test test/pushLimit.test.js test/cloud.test.js test/wire.test.js test/build82.test.js test/news.test.js test/build88.test.js test/mail.test.js test/web.test.js test/build97.test.js test/vpn.test.js"
   },
   "dependencies": {
     "@types/node": "^20.0.0",
     "@types/ws": "^8.18.1",
     "nodemailer": "^6.10.1",
+    "pdfjs-dist": "^4.10.38",
     "ws": "^8.20.0"
   },
   "devDependencies": {

@@ -11,6 +11,7 @@ import 'quiz.dart';
 import 'quizbook.dart';
 import 'registry.dart';
 import 'store.dart';
+import 'poker/poker_driver.dart';
 
 /// The games on this phone, over PeerX's own encrypted notes.
 class _AppHost extends GameHost {
@@ -45,6 +46,7 @@ class Games {
 
   static Future<void> ready() async {
     await store.load();
+    PokerDriver.instance.start();
     try {
       await Countries.load();
     } catch (_) {}

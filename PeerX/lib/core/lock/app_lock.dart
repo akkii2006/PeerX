@@ -1,3 +1,4 @@
+import '../wallet/wallet_auth.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -298,4 +299,13 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
       await p.clear();
     } catch (_) {}
   }
+}
+
+
+/// Face ID (or the phone's code) for one part of the app (Authenticator,
+/// Passwords, a locked note), only when App Lock is off: with it on, the
+/// whole app is already behind it.
+Future<bool> confirmUnlessLocked(String reason) async {
+  if (AppLock.instance.enabled) return true;
+  return WalletAuth.confirm(reason);
 }

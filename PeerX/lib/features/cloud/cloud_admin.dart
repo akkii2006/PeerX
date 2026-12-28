@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../design/widgets/nav.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ import '../../design/widgets/overlays.dart';
 import '../../design/widgets/page.dart';
 import '../contacts/contact_picker.dart';
 import 'cloud_browser.dart';
+import '../vpn/vpn_admin.dart';
 
 const _gb = 1024 * 1024 * 1024;
 
@@ -47,6 +49,8 @@ class _CloudInvitesPageState extends State<CloudInvitesPage> {
   /// Who an account or code is, as far as this phone knows.
   String _nameFor({String code = '', String id = ''}) {
     if (id == CloudStore.instance.id) return 'You';
+    final nick = id.isEmpty ? null : AdminNicks.of(id);
+    if (nick != null) return nick;
     final to = CloudStore.instance.sentInvites[code];
     if (to != null) return People.instance.nameOf(to);
     return id.isNotEmpty ? id : code;
@@ -78,12 +82,12 @@ class _CloudInvitesPageState extends State<CloudInvitesPage> {
   Widget build(BuildContext context) {
     final c = context.px;
     final ov = _ov;
-    if (ov == null) return const PxListPage(title: 'Invites', children: [Padding(padding: EdgeInsets.all(40), child: CupertinoActivityIndicator())]);
+    if (ov == null) return const PxListPage(title: 'People', children: [Padding(padding: EdgeInsets.all(40), child: CupertinoActivityIndicator())]);
     final people = (ov['people'] as List).cast<Map>();
     final waiting = (ov['invites'] as List).cast<Map>().where((i) => i['used'] != true).toList();
     final cap = _n('capacity');
     final given = _n('given');
-    return PxListPage(title: 'Invites', children: [
+    return PxListPage(title: 'People', children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.section),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -103,7 +107,7 @@ class _CloudInvitesPageState extends State<CloudInvitesPage> {
         for (final p in people)
           PxRow(
             title: _nameFor(code: p['code'] as String? ?? '', id: p['id'] as String),
-            subtitle: '${cloudSize((p['used'] as num).toInt())} of ${cloudSize((p['quota'] as num).toInt())}${(p['mailAddresses'] as num? ?? 0) > 0 ? ' · ${p['mailAddresses']} mail · ${p['mailAliases']} aliases' : ''}${p['linksOff'] == true ? ' · links off' : ''}',
+            value: '${cloudSize((p['used'] as num).toInt())} of ${cloudSize((p['quota'] as num).toInt())}',
             chevron: true,
             onTap: () => _person(p),
           ),
@@ -290,7 +294,9 @@ class _PersonSheetState extends State<_PersonSheet> {
   late int _quota = (widget.person['quota'] as num).toInt();
   late bool _linksOff = widget.person['linksOff'] == true;
   late bool _mailOff = widget.person['mailOff'] == true;
+  late bool _shieldOff = widget.person['shieldOff'] == true;
   late bool _sharesOff = widget.person['sharesOff'] == true;
+  late String? _nick = AdminNicks.of(widget.person['id'] as String);
   int get _used => (widget.person['used'] as num).toInt();
   String get _id => widget.person['id'] as String;
 
@@ -322,12 +328,26 @@ class _PersonSheetState extends State<_PersonSheet> {
     final c = context.px;
     final me = _id == CloudStore.instance.id;
     return SafeArea(
-      child: Padding(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
+        child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: Space.xl),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.symmetric(horizontal: Space.xl), child: Text(widget.name, style: PxType.title3.copyWith(color: c.label))),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: Space.xl), child: Text(_nick ?? widget.name, style: PxType.title3.copyWith(color: c.label))),
           Padding(padding: const EdgeInsets.fromLTRB(Space.xl, 4, Space.xl, Space.l), child: Text(_id, style: PxType.footnote.copyWith(color: c.secondaryLabel, fontFamily: 'monospace'))),
           PxSection(children: [
+            PxRow(
+              key: const ValueKey('admin-person-nick'),
+              title: 'Nickname',
+              value: _nick ?? '',
+              chevron: true,
+              onTap: () async {
+                final v = await showTextInput(context, title: 'Nickname', initial: _nick ?? '', placeholder: 'Only on your phone', confirm: 'Save', maxLength: 30);
+                if (v == null) return;
+                await AdminNicks.set(_id, v);
+                setState(() => _nick = AdminNicks.of(_id));
+              },
+            ),
             PxRow(title: 'Storage', value: cloudSize(_quota), chevron: true, onTap: _change),
             PxRow(title: 'Used', value: cloudSize(_used)),
             PxSwitchRow(
@@ -344,17 +364,25 @@ class _PersonSheetState extends State<_PersonSheet> {
                 if (await cloudTry(context, () => CloudStore.instance.api.mailJson('POST', '/cloud/admin/mail', {'id': _id, 'off': !v}))) setState(() => _mailOff = !v);
               },
             ),
-            if ((widget.person['mailWaiting'] as num? ?? 0) > 0) PxRow(title: 'Mail waiting', value: cloudSize((widget.person['mailWaiting'] as num).toInt())),
             PxSwitchRow(
-              title: 'Shared folders (${widget.person['shares'] ?? 0})',
+              title: 'Shield',
+              value: !_shieldOff,
+              onChanged: (v) async {
+                if (await cloudTry(context, () => CloudStore.instance.api.mailJson('POST', '/cloud/admin/shield', {'id': _id, 'off': !v}))) setState(() => _shieldOff = !v);
+              },
+            ),
+            PxSwitchRow(
+              title: 'Shared folders',
               value: !_sharesOff,
               onChanged: (v) async {
                 if (await cloudTry(context, () => CloudStore.instance.api.setSharesOff(_id, !v))) setState(() => _sharesOff = !v);
               },
             ),
           ]),
+          VpnPersonSection(person: widget.person),
           if (!me) PxSection(children: [PxRow(title: 'Delete their account', destructive: true, onTap: _delete)]),
         ]),
+      ),
       ),
     );
   }
@@ -395,8 +423,6 @@ class _AdminPageState extends State<AdminPage> {
       });
     });
   }
-
-  int _n(String k) => ((_ov?[k] as num?) ?? 0).toInt();
 
   Future<void> _send() async {
     final text = _message.text.trim();
@@ -449,6 +475,11 @@ class _AdminPageState extends State<AdminPage> {
           child: CupertinoTextField(key: key, controller: t, placeholder: hint, minLines: lines, maxLines: lines + 4, maxLength: max, padding: const EdgeInsets.all(12)),
         );
     return PxListPage(title: 'Admin', children: [
+      PxSection(children: [
+        PxRow(key: const ValueKey('admin-people'), leading: PxRowIcon(CupertinoIcons.person_2_fill, const Color(0xFF0A84FF)), title: 'People and invites', chevron: true, onTap: () => pushPage(context, const CloudInvitesPage())),
+        PxRow(key: const ValueKey('admin-vpn'), leading: PxRowIcon(CupertinoIcons.globe, const Color(0xFF30D158)), title: 'VPN', chevron: true, onTap: () => pushPage(context, const VpnAdminPage())),
+        PxRow(key: const ValueKey('admin-shield'), leading: PxRowIcon(CupertinoIcons.checkmark_shield_fill, const Color(0xFF34C759)), title: 'Shield', chevron: true, onTap: () => pushPage(context, const _ShieldAdminPage())),
+      ]),
       PxSection(header: 'Message everyone', children: [
         box(_message, 'From PeerX', lines: 3, max: 4000, key: const ValueKey('admin-message')),
         PxRow(title: _sending ? 'Sending…' : 'Send', accentTitle: true, onTap: _sending ? null : _send),
@@ -468,10 +499,9 @@ class _AdminPageState extends State<AdminPage> {
       ]),
       if (ov != null)
         PxSection(header: 'Sharing', children: [
-          PxRow(title: 'Shared folders', value: '${_n('sharedFolders')} · ${_n('sharedMembers')} people'),
           PxSwitchRow(
             key: const ValueKey('admin-chatlinks'),
-            title: 'Chat links (${_n('chatLinks')} open)',
+            title: 'Chat links',
             value: ov['chatLinksOff'] != true,
             onChanged: (v) async {
               if (await cloudTry(context, () => CloudStore.instance.api.setChatLinksOff(!v))) _load();
@@ -531,6 +561,66 @@ class _ReservedPageState extends State<_ReservedPage> {
             if (v != null && v.trim().isNotEmpty) await _save([...list, v.trim().toLowerCase()]);
           }),
         ]),
+    ]);
+  }
+}
+
+
+/// Admin › Shield: on for everyone or not, today's counts, the allow list.
+class _ShieldAdminPage extends StatefulWidget {
+  const _ShieldAdminPage();
+  @override
+  State<_ShieldAdminPage> createState() => _ShieldAdminPageState();
+}
+
+class _ShieldAdminPageState extends State<_ShieldAdminPage> {
+  Map<String, dynamic>? _j;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load([Map<String, dynamic>? body]) async {
+    try {
+      final j = body == null ? await CloudStore.instance.api.mailJson('GET', '/shield/admin') : await CloudStore.instance.api.mailJson('POST', '/shield/admin', body);
+      if (mounted) setState(() => _j = j);
+    } catch (e) {
+      if (mounted) showToast(context, "Can't reach PeerX Cloud");
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final j = _j;
+    final allow = [for (final x in (j?['allow'] as List? ?? const [])) '$x'];
+    final at = (j?['listsAt'] as num?)?.toInt() ?? 0;
+    return PxListPage(title: 'Shield', children: [
+      if (j == null) const Padding(padding: EdgeInsets.all(Space.xl), child: Center(child: CupertinoActivityIndicator())),
+      if (j != null) ...[
+        PxSection(children: [
+          PxSwitchRow(key: const ValueKey('admin-shield-on'), title: 'Shield for everyone', value: j['on'] == true, onChanged: (v) => _load({'on': v})),
+        ]),
+        PxSection(header: 'Lists', children: [
+          PxRow(title: 'Names on the lists', value: '${j['listSize'] ?? 0}'),
+          if (at > 0) PxRow(title: 'Lists updated', value: cloudAgo(at)),
+        ]),
+        PxSection(header: 'Always allowed', children: [
+          for (final d in allow)
+            PxRow(title: d, trailing: CupertinoButton(padding: EdgeInsets.zero, minSize: 30, onPressed: () => _load({'allow': [...allow]..remove(d)}), child: const Icon(CupertinoIcons.minus_circle_fill, color: Color(0xFFFF3B30)))),
+          PxRow(
+            key: const ValueKey('admin-shield-allow'),
+            title: 'Allow a website',
+            accentTitle: true,
+            onTap: () async {
+              final v = await showTextInput(context, title: 'Allow a website', placeholder: 'example.com', confirm: 'Allow', maxLength: 253);
+              final d = v?.trim().toLowerCase().replaceFirst(RegExp(r'^https?://'), '').split('/').first ?? '';
+              if (d.isNotEmpty) await _load({'allow': [...allow, d]});
+            },
+          ),
+        ]),
+      ],
     ]);
   }
 }

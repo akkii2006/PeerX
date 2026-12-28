@@ -11,6 +11,7 @@ import 'bot.dart';
 import 'core.dart';
 import 'icons.dart';
 import 'jet_setup.dart';
+import 'poker/poker_setup.dart';
 import 'quiz_ui.dart' show showQuizzes;
 import 'link.dart';
 import 'race_turns.dart';
@@ -62,6 +63,13 @@ Future<void> startGame(BuildContext context, String chat, GameInfo info, {requir
     if (picked == null) return;
     options = picked;
   }
+  if (info.id == 'poker') {
+    if (!context.mounted) return;
+    final picked = await pokerSetup(context, Games.store.lastOptions(info.id), people: isGroup ? 1 : 2, solo: false);
+    if (picked == null) return;
+    Games.store.keepOptions(info.id, picked);
+    options = picked;
+  }
   if (info.id == 'jetpack') {
     if (!context.mounted) return;
     final picked = await jetpackSetup(context, Games.store.lastOptions(info.id), people: 2, solo: false);
@@ -87,6 +95,13 @@ Future<void> startSolo(BuildContext context, GameInfo info, {int bot = 0}) async
     if (!context.mounted) return;
     final picked = await _pickTopic(context);
     if (picked == null) return;
+    options = picked;
+  }
+  if (info.id == 'poker') {
+    if (!context.mounted) return;
+    final picked = await pokerSetup(context, Games.store.lastOptions(info.id), people: 1, solo: true);
+    if (picked == null) return;
+    Games.store.keepOptions(info.id, picked);
     options = picked;
   }
   if (info.id == 'jetpack') {
@@ -143,7 +158,7 @@ class GameList extends StatelessWidget {
     final games = [for (final g in gameList) if (solo ? soloGames.contains(g.id) || botGames.contains(g.id) || soloLive.contains(g.id) : (isGroup ? g.maxPlayers > 2 : g.minPlayers <= 2)) g];
     return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 14, 16, 30), children: [
       const Text('Games', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
-      for (final kind in ['Board', 'Action', 'Aim', 'Guess', 'Party'])
+      for (final kind in ['Board', 'Cards', 'Action', 'Aim', 'Guess', 'Party'])
         if (games.any((g) => g.kind == kind)) ...[
           Padding(padding: const EdgeInsets.fromLTRB(4, 20, 4, 8), child: Text(kind, style: const TextStyle(color: Colors.white54, fontWeight: FontWeight.w600, fontSize: 14))),
           Material(

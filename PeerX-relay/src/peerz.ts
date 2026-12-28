@@ -696,7 +696,6 @@ export function handlePeerz(req: IncomingMessage, res: ServerResponse): boolean 
   };
   run().catch((err) => {
     if (err instanceof Fail) return reply(err.status, { error: err.message });
-    console.error("PeerZ request failed", err);
     reply(500, { error: "The server had a problem" });
   });
   return true;

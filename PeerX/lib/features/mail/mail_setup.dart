@@ -50,14 +50,9 @@ class _MailSetupPageState extends State<MailSetupPage> {
 
   Future<void> _create() async {
     FocusScope.of(context).unfocus();
-    bool? cloud;
-    await showActions(context, title: 'Keep mail', actions: [
-      PxAction('On this device', () => cloud = false),
-      PxAction('In PeerX Cloud', () => cloud = true),
-    ]);
-    if (cloud == null || !mounted) return;
+    // Kept in PeerX Cloud (works on every device). On this device only is in Mail settings.
     setState(() => _busy = true);
-    final err = await MailService.instance.setup(_name.text, cloud: cloud!);
+    final err = await MailService.instance.setup(_name.text, cloud: true);
     if (!mounted) return;
     setState(() => _busy = false);
     if (err != null) {

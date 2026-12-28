@@ -26,8 +26,16 @@ import { handleAppUpdate } from "./app_update";
 import { IncomingMessage } from "http";
 import { startWire, wantsWire } from "./wire";
 import { createWeb, Inner } from "./web";
+import { createRecords } from "./records";
+import { createDrop } from "./drop";
+import { createShield } from "./shield";
+import { createVpn } from "./vpn";
+import { serverId, signText } from "./identity";
 import { webPageHtml } from "./webCore";
 import { cloudCss, cloudScript } from "./webCloud";
+import { cloudAppsCss, cloudAppsScript } from "./webCloudApps";
+import { homePage, notFoundPage, SITE_CSP, vaultPage } from "./webSite";
+import { shareCss, shareScript } from "./webShare";
 import { mailCss, mailScript } from "./webMail";
 import { Readable, Writable } from "stream";
 
@@ -109,6 +117,7 @@ const chatLinks = createChatLinks({
 
 // Made just below; Cloud asks it for counts and tells it when an account goes.
 let mail: ReturnType<typeof createMail> | null = null;
+let vpn: ReturnType<typeof createVpn> | null = null;
 
 const cloud = cloudEnabled
   ? createCloud({
@@ -122,7 +131,8 @@ const cloud = cloudEnabled
       broadcast: broadcastAll,
       pushUpdate: pushAppUpdate,
       mailStats: (id: string) => mail?.stats(id) ?? {},
-      onAccountGone: (id: string) => { mail?.accountGone(id); web?.accountGone(id); },
+      vpnOf: (id: string) => vpn?.vpnOf(id) ?? {},
+      onAccountGone: (id: string) => { mail?.accountGone(id); web?.accountGone(id); records?.accountGone(id); },
       root: process.env.CLOUD_ROOT ?? "/mnt/peerx-cloud",
       requireMount: process.env.CLOUD_REQUIRE_MOUNT !== "0",
       adminId: process.env.CLOUD_ADMIN_ID || undefined,
@@ -191,6 +201,52 @@ mail = cloud && (process.env.MAIL ?? "on").toLowerCase() !== "off"
 // Made now, so it can be copied into the Cloudflare Worker before any mail comes.
 if (mail) { try { mailSecret(); } catch {} }
 
+// ─── PeerX Shield (private DNS that blocks ads, trackers, scams) ─────────────
+
+const shield = cloud && (process.env.SHIELD ?? "on").toLowerCase() !== "off"
+  ? createShield({
+      root: process.env.CLOUD_ROOT ?? "/mnt/peerx-cloud",
+      who: (req: IncomingMessage) => cloud.who(req),
+      isAdmin: (id: string) => cloud.isAdmin(id),
+      allowed: (id: string) => cloud.shieldOk(id),
+      signText,
+      ...(process.env.SHIELD_TEST_LISTS ? {
+        lists: async () => process.env.SHIELD_TEST_LISTS!.split(","),
+        upstream: async (q: Buffer) => { const r = Buffer.from(q); r[2] |= 0x80; r[3] = 0x80; return r; },
+      } : {}),
+    })
+  : null;
+
+// ─── PeerX VPN (the list of locations, and tickets for them) ─────────────────
+
+vpn = cloud && (process.env.VPN ?? "on").toLowerCase() !== "off"
+  ? createVpn({
+      root: process.env.CLOUD_ROOT ?? "/mnt/peerx-cloud",
+      who: (req: IncomingMessage) => cloud.who(req),
+      isAdmin: (id: string) => cloud.isAdmin(id),
+      exists: (id: string) => cloud.exists(id),
+      shieldOk: (id: string) => cloud.shieldOk(id) && (shield?.isOn() ?? false),
+      shieldAllow: () => shield?.allowList() ?? [],
+      signText,
+      serverKey: serverId,
+    })
+  : null;
+
+// ─── Moving the authenticator to a new phone (in memory, minutes) ───────────
+
+const drop = createDrop();
+
+// ─── Cloud records (notes, calendar, passwords, authenticator) ──────────────
+
+const records = cloud
+  ? createRecords({
+      root: process.env.CLOUD_ROOT ?? "/mnt/peerx-cloud",
+      who: (req: IncomingMessage) => cloud.who(req),
+      online: () => cloud.online(),
+      charge: (id: string, delta: number) => cloud.charge(id, delta),
+    })
+  : null;
+
 // ─── PeerX Cloud and Mail on a computer ──────────────────────────────────────
 
 /** Runs a Cloud or Mail request here, as if it came in (for /web/x). */
@@ -217,7 +273,7 @@ const inner: Inner = (method, p, headers, body) => new Promise((resolve) => {
   res.on("finish", () => finish({ status, type, body: Buffer.concat(chunks) }));
   const timer = setTimeout(() => finish({ status: 504, type: "application/json", body: Buffer.from('{"error":"Took too long"}') }), 120_000);
   res.on("finish", () => clearTimeout(timer));
-  if (!(cloud?.handle(req, res)) && !(mail?.handle(req, res))) { clearTimeout(timer); finish({ status: 404, type: "application/json", body: Buffer.from('{"error":"Not found"}') }); }
+  if (!(records?.handle(req, res)) && !(cloud?.handle(req, res)) && !(mail?.handle(req, res))) { clearTimeout(timer); finish({ status: 404, type: "application/json", body: Buffer.from('{"error":"Not found"}') }); }
 });
 
 const web = cloud
@@ -230,11 +286,12 @@ const web = cloud
   : null;
 
 /** The two web apps. Each gets its own nonce so only its own script runs. */
-function sendWebApp(res: http.ServerResponse, which: "cloud" | "mail") {
+function sendWebApp(res: http.ServerResponse, which: "cloud" | "mail", local: boolean) {
   const nonce = randomBytes(18).toString("base64");
+  const vault = "";
   const { html, csp } = which === "cloud"
-    ? webPageHtml("PeerX Cloud", cloudCss, cloudScript, nonce)
-    : webPageHtml("PeerX Mail", mailCss, mailScript, nonce, "blob: data: https:");
+    ? webPageHtml("PeerX Cloud", cloudCss + cloudAppsCss + shareCss, cloudAppsScript + shareScript + cloudScript, nonce, "blob: data:", vault)
+    : webPageHtml("PeerX Mail", mailCss, mailScript, nonce, "blob: data: https:", vault);
   res.writeHead(200, {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
@@ -247,13 +304,30 @@ function sendWebApp(res: http.ServerResponse, which: "cloud" | "mail") {
   });
   res.end(html);
 }
+const SITE_HOSTS = new Set(["peerx.win", "www.peerx.win", "cloud.peerx.win", "mail.peerx.win", "status.peerx.win", "notes.peerx.win", "calendar.peerx.win", "passwords.peerx.win"]);
+const hostOf = (req: IncomingMessage) => String(req.headers.host ?? "").toLowerCase().replace(/:\d+$/, "");
+/** A page of the website (home, not found), with its own strict rules. */
+function sendSite(res: http.ServerResponse, status: number, html: string) {
+  res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": status === 200 ? "public, max-age=300" : "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Content-Security-Policy": SITE_CSP });
+  res.end(html);
+}
+/** Not found: the site's own page for a browser, plain otherwise. */
+function notFound(req: IncomingMessage, res: http.ServerResponse) {
+  if (req.method === "GET" && SITE_HOSTS.has(hostOf(req)) && String(req.headers.accept ?? "").includes("text/html")) return sendSite(res, 404, notFoundPage);
+  res.writeHead(404);
+  res.end("not found");
+}
+
 function webAppFor(req: IncomingMessage): "cloud" | "mail" | null {
-  const host = String(req.headers.host ?? "").toLowerCase().replace(/:\d+$/, "");
   const q = (req.url ?? "").split("?")[1] ?? "";
-  if (host === "cloud.peerx.win" || (!req.headers["cf-ray"] && /(^|&)app=cloud(&|$)/.test(q))) return "cloud";
-  if (host === "mail.peerx.win" || (!req.headers["cf-ray"] && /(^|&)app=mail(&|$)/.test(q))) return "mail";
+  if (!req.headers["cf-ray"] && /(^|&)app=cloud(&|$)/.test(q)) return "cloud";
+  if (!req.headers["cf-ray"] && /(^|&)app=mail(&|$)/.test(q)) return "mail";
   return null;
 }
+/** The web apps all live on peerx.win (one site: one sign-in in a browser). */
+const APP_PATHS: Record<string, "cloud" | "mail"> = { "/cloud": "cloud", "/notes": "cloud", "/calendar": "cloud", "/passwords": "cloud", "/mail": "mail" };
+/** Their old names send you there. */
+const OLD_APP_HOSTS: Record<string, string> = { "cloud.peerx.win": "/cloud", "mail.peerx.win": "/mail", "notes.peerx.win": "/notes", "calendar.peerx.win": "/calendar", "passwords.peerx.win": "/passwords" };
 
 // ─── HTTP Request Handler ─────────────────────────────────────────────────────
 
@@ -262,15 +336,44 @@ server.on("request", (req, res) => {
 
   if (req.headers["cf-ray"]) {
     const allow = edgeAllows(String(req.headers.host ?? ""), url);
-    if (allow === "no") { res.writeHead(404); res.end("not found"); return; }
+    if (allow === "no") { req.resume(); notFound(req, res); return; }
     if (allow === "short") { sendPage(res, shortPage); return; }
   }
   if (url.startsWith("/c/") && req.method === "GET") { sendPage(res, chatPage, "'self'"); return; }
   if ((url === "/" || url.startsWith("/?")) && req.method === "GET") {
+    const host = hostOf(req);
+    if (host === "www.peerx.win") { res.writeHead(301, { Location: "https://peerx.win/" }); res.end(); return; }
+    if (host === "peerx.win" || (!req.headers["cf-ray"] && /[?&]app=home(&|$)/.test(url))) { sendSite(res, 200, homePage); return; }
+    if (OLD_APP_HOSTS[host]) { res.writeHead(301, { Location: "https://peerx.win" + OLD_APP_HOSTS[host], "Cache-Control": "no-store" }); res.end(); return; }
     const which = webAppFor(req);
-    if (which && web) { sendWebApp(res, which); return; }
+    if (which && web) { sendWebApp(res, which, !req.headers["cf-ray"]); return; }
+  }
+  {
+    const p = url.split("?")[0].replace(/\/$/, "");
+    const host = hostOf(req);
+    if (APP_PATHS[p] && req.method === "GET" && web && (host === "peerx.win" || !req.headers["cf-ray"])) { sendWebApp(res, APP_PATHS[p], !req.headers["cf-ray"]); return; }
+  }
+  // The PDF drawer for the web apps (served from here: nothing from outside).
+  if ((url === "/pdfjs/pdf.min.mjs" || url === "/pdfjs/pdf.worker.min.mjs") && req.method === "GET") {
+    try {
+      const f = require.resolve("pdfjs-dist/legacy/build/" + url.slice(7));
+      res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" });
+      fs.createReadStream(f).pipe(res);
+    } catch { res.writeHead(404); res.end(); }
+    return;
+  }
+  if ((url === "/vault" || url.startsWith("/vault?")) && req.method === "GET" && web) {
+    const local = !req.headers["cf-ray"];
+    if (!local && hostOf(req) !== "peerx.win") { notFound(req, res); return; }
+    const nonce = randomBytes(18).toString("base64");
+    const { html, csp } = vaultPage(nonce, local);
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp });
+    res.end(html);
+    return;
   }
   if (web?.handle(req, res)) return;
+  if (shield?.handle(req, res)) return;
+  if (vpn?.handle(req, res)) return;
 
   // Through Cloudflare (which unlocks TLS) only what is public anyway: shared
   // Cloud links and their page, health, app downloads. PeerZ and Cloud
@@ -282,8 +385,25 @@ server.on("request", (req, res) => {
   }
   if (handlePeerz(req, res)) return;
   if (handleAppUpdate(req, res)) return;
+  if (drop.handle(req, res)) return;
+  if (records?.handle(req, res)) return;
   if (cloud?.handle(req, res)) return;
   if (mail?.handle(req, res)) return;
+
+  // GET /status: what's running, in a word each (for the web pages and
+  // status.peerx.win). Nothing about anyone.
+  if (url === "/status" && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" });
+    res.end(JSON.stringify({
+      chat: true,
+      cloud: !!cloud?.online(),
+      mail: !!mail && !!cloud?.online(),
+      shield: !!shield,
+      notice: readMessage(NOTICE_FILE, 280, false) ?? "",
+      ts: Date.now(),
+    }));
+    return;
+  }
 
   // GET /health
   if (url === "/health" && req.method === "GET") {
@@ -301,8 +421,7 @@ server.on("request", (req, res) => {
   }
 
   // 404
-  res.writeHead(404);
-  res.end("not found");
+  notFound(req, res);
 });
 
 // ─── WebSocket Server ─────────────────────────────────────────────────────────
@@ -425,6 +544,7 @@ function shutdown(_signal: string): void {
   flushNow();
   flushPeerz();
   cloud?.close();
+  vpn?.close();
   mail?.close();
   chatLinks.close();
   server.close(() => process.exit(0));

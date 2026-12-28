@@ -1,4 +1,6 @@
 import '../web/web_login_pages.dart';
+import 'mail_picture_page.dart';
+import 'mail_widgets.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,7 +26,7 @@ class MailSettingsPage extends StatelessWidget {
       listenable: s,
       builder: (context, _) => PxListPage(title: 'Mail', children: [
         PxSection(header: 'Inboxes', children: [
-          PxRow(key: const ValueKey('mail-addresses'), title: 'Addresses', value: '${s.mailAddresses.length}/${s.maxAddresses}', chevron: true, onTap: () => pushPage(context, const MailAddressesPage())),
+          PxRow(key: const ValueKey('mail-addresses'), title: 'Addresses', value: '${s.mailAddresses.length} of ∞', chevron: true, onTap: () => pushPage(context, const MailAddressesPage())),
           PxRow(
             title: 'Main inbox',
             value: s.mainInbox == MailService.allInboxes ? 'All inboxes' : s.mainInbox,
@@ -144,10 +146,6 @@ class MailAddressesPage extends StatelessWidget {
       fwd = false;
     }
     if (!context.mounted) return;
-    if (!fwd! && s.mailAddresses.length >= s.maxAddresses) {
-      showToast(context, 'Up to ${s.maxAddresses} addresses');
-      return;
-    }
     final name = await showTextInput(context, title: fwd! ? 'Forwarding address' : 'New address', placeholder: 'name', confirm: 'Next', maxLength: 32);
     if (name == null || name.trim().isEmpty || !context.mounted) return;
     var dest = '';
@@ -167,7 +165,7 @@ class MailAddressesPage extends StatelessWidget {
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) => PxListPage(title: 'Addresses', children: [
-        PxSection(header: '${s.mailAddresses.length}/${s.maxAddresses}', children: [
+        PxSection(header: '${s.mailAddresses.length} of ∞', children: [
           for (final a in s.mailAddresses)
             PxRow(key: ValueKey('mail-addr-${a.name}'), title: a.email, value: s.mainInbox == a.name ? '★' : null, chevron: true, onTap: () => pushPage(context, _AddressPage(name: a.name))),
         ]),
@@ -243,6 +241,13 @@ class _AddressPage extends StatelessWidget {
                         if (context.mounted) showToast(context, '${a.email} is main');
                       },
                     ),
+              PxRow(
+                key: const ValueKey('mail-picture'),
+                title: 'Picture',
+                trailing: MailAvatar(name: s.displayName(a.name).isEmpty ? a.name : s.displayName(a.name), addr: a.email, size: 30),
+                chevron: true,
+                onTap: () => pushPage(context, MailPicturePage(name: a.name)),
+              ),
               PxRow(title: 'Name', value: s.displayName(a.name).isEmpty ? null : s.displayName(a.name), chevron: true, onTap: () async {
                 final v = await showTextInput(context, title: 'Name', initial: s.displayName(a.name), maxLength: 60);
                 if (v != null) await s.setDisplayName(a.name, v);

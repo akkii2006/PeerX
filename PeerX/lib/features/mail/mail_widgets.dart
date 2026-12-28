@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../core/mail/mail_pic.dart';
 import '../../core/mail/mail_service.dart';
 import '../../design/tokens.dart';
 
@@ -25,6 +26,17 @@ class MailAvatar extends StatelessWidget {
         ),
       );
     }
+    // A PeerX Mail address with a picture shows it; everyone else, their initial.
+    if (addr.toLowerCase().endsWith('@$mailDomain')) {
+      return ValueListenableBuilder<MailPic?>(
+        valueListenable: MailService.instance.picOf(addr),
+        builder: (context, pic, _) => pic == null ? _initial(context) : MailPicView(pic: pic, addr: addr, size: size),
+      );
+    }
+    return _initial(context);
+  }
+
+  Widget _initial(BuildContext context) {
     final t = (name.isNotEmpty ? name : addr).trim();
     final letter = t.isEmpty ? '?' : t.characters.first.toUpperCase();
     final col = _colors[addr.hashCode.abs() % _colors.length];
@@ -75,4 +87,33 @@ class MailIconButton extends StatelessWidget {
         onPressed: onTap,
         child: Icon(CupertinoIcons.envelope, color: context.px.accent),
       );
+}
+
+/// A picture in a circle: the photo, or the gradient drawn for this address.
+class MailPicView extends StatelessWidget {
+  final MailPic pic;
+  final String addr;
+  final double size;
+  const MailPicView({super.key, required this.pic, required this.addr, required this.size});
+
+  @override
+  Widget build(BuildContext context) => ClipOval(
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: pic.kind == 'photo'
+              ? Image.memory(pic.photo!, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round())
+              : CustomPaint(painter: _GradPainter(addr, pic.style, pic.seed)),
+        ),
+      );
+}
+
+class _GradPainter extends CustomPainter {
+  final String addr;
+  final int style, seed;
+  const _GradPainter(this.addr, this.style, this.seed);
+  @override
+  void paint(Canvas canvas, Size size) => paintMailGrad(canvas, size, addr, style, seed);
+  @override
+  bool shouldRepaint(_GradPainter o) => o.addr != addr || o.style != style || o.seed != seed;
 }

@@ -116,7 +116,26 @@ export const mailCss = String.raw`
 .notice{max-width:440px;text-align:center;display:flex;flex-direction:column;gap:14px;align-items:center}
 .notice h2{margin:0;font-size:22px}
 @media (max-width:1100px){.app{grid-template-columns:200px 320px 1fr}}
-@media (max-width:820px){.app{grid-template-columns:1fr}.side,.read{display:none}.app.reading .list{display:none}.app.reading .read{display:flex}}
+.monly{display:none!important}
+@media (max-width:820px){
+  .monly{display:inline-flex!important}
+  .app{grid-template-columns:1fr;height:100dvh}
+  .side,.read{display:none}
+  .app.reading .list{display:none}.app.reading .read{display:flex}
+  .app.side-open .side{display:flex;position:fixed;inset:0 22% 0 0;z-index:45;box-shadow:var(--shadow);padding-top:calc(env(safe-area-inset-top) + 16px)}
+  .app.side-open:after{content:"";position:fixed;inset:0 0 0 78%;background:rgba(0,0,0,.3);z-index:44}
+  .lt{padding:calc(env(safe-area-inset-top) + 10px) 10px 8px}
+  .lt h2{font-size:20px}
+  .rows{padding-bottom:env(safe-area-inset-bottom)}
+  .rt{padding-top:calc(env(safe-area-inset-top) + 8px)}
+  .rb{padding:6px 12px calc(env(safe-area-inset-bottom) + 30px)}
+  .subj{font-size:21px}
+  .atts{grid-template-columns:1fr}
+  .cw,.cw.big{inset:0;right:0;width:100%;max-width:100%;height:100dvh;border-radius:0;transform:none;bottom:0}
+  .cwt{padding-top:calc(env(safe-area-inset-top) + 10px);border-radius:0}
+  .cwb{padding-bottom:calc(env(safe-area-inset-bottom) + 10px)}
+  .sug{left:10px;right:10px;min-width:0}
+}
 `;
 
 export const mailScript = String.raw`
@@ -131,13 +150,60 @@ let flags = {};              // hash -> { f, r }
 let localChanges = {};       // hash -> { f?, r?, gone? } not yet saved
 let folder = 'inbox', inbox = 'all', query = '', openThread = '';
 let stateItems = [];
-let loading = true, syncing = false;
+let loading = true, syncing = false, sideOpen = false;
+const MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const raws = new Map();      // hash -> bytes (recently opened)
 
 const COLORS = ['#3D7BFF', '#30D158', '#FF9F0A', '#FF375F', '#5E5CE6', '#64D2FF', '#BF5AF2', '#FF6B35'];
 function hashCode(s) { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return Math.abs(x); }
 const PX_LOGO = 'data:image/png;base64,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';
-function avatar(name, addr) { if (addr === 'hello@' + DOMAIN) { const a = h('div', { class: 'av', style: 'background:#000;overflow:hidden' }, h('img', { src: PX_LOGO, alt: 'PeerX', style: 'width:100%;height:100%' })); return a; } const t = (name || addr || '?').trim(); return h('div', { class: 'av', style: 'background:' + COLORS[hashCode(addr || '') % COLORS.length], text: (t[0] || '?').toUpperCase() }); }
+// Pictures people chose for their PeerX Mail address (same maths as the app's mail_pic.dart).
+const picCache = new Map();
+function pxFnv(str) { let h = 0x811c9dc5; for (const c of pxEnc.encode(str)) { h ^= c; h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
+function pxRandom(a) { return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function pxGrad(addr, style, seed) {
+  const r = pxRandom((pxFnv(addr.toLowerCase()) ^ seed) >>> 0);
+  const hh = r() * 360;
+  const c = (dh, s, l) => 'hsl(' + (((hh + dh) % 360) + 360) % 360 + ',' + s * 100 + '%,' + l * 100 + '%)';
+  const svg = (defs, body) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs>' + defs + '</defs>' + body + '</svg>';
+  switch (style % 6) {
+    case 0: return svg('<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c(0, .85, .58) + '"/><stop offset="1" stop-color="' + c(70, .8, .52) + '"/></linearGradient>', '<rect width="100" height="100" fill="url(#g)"/>');
+    case 1: return svg('<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c(0, .9, .62) + '"/><stop offset=".5" stop-color="' + c(35, .85, .55) + '"/><stop offset="1" stop-color="' + c(85, .7, .45) + '"/></linearGradient>', '<rect width="100" height="100" fill="url(#g)"/>');
+    case 2: return svg('<radialGradient id="g" cx=".3" cy=".3" r=".8"><stop offset="0" stop-color="' + c(25, .9, .75) + '"/><stop offset=".55" stop-color="' + c(0, .75, .45) + '"/><stop offset="1" stop-color="' + c(-20, .7, .25) + '"/></radialGradient>', '<rect width="100" height="100" fill="url(#g)"/>');
+    case 3: return '<div style="width:100%;height:100%;background:conic-gradient(from 90deg,' + c(0, .85, .55) + ',' + c(120, .85, .55) + ',' + c(240, .85, .55) + ',' + c(0, .85, .55) + ')"></div>';
+    case 4: {
+      let b = '<rect width="100" height="100" fill="' + c(0, .75, .5) + '"/>';
+      for (let i = 0; i < 3; i++) { const ang = r() * 360, dx = (r() - .5) * 90, dy = (r() - .5) * 90; b += '<rect x="-55" y="-27.5" width="110" height="55" fill="' + c(35 * (i + 1), .8, .45 + .08 * i) + '" transform="translate(' + (50 + dx) + ' ' + (50 + dy) + ') rotate(' + ang + ')"/>'; }
+      return svg('', b);
+    }
+    default: {
+      const ang = r() * 180;
+      return '<div style="width:100%;height:100%;background:linear-gradient(' + (ang + 90) + 'deg,' + c(0, .8, .55) + ' 50%,' + c(180, .75, .5) + ' 50%)"></div>';
+    }
+  }
+}
+async function loadPic(addr) {
+  if (picCache.has(addr)) return picCache.get(addr);
+  const p = pxJson('GET', '/mail/picture?addr=' + encodeURIComponent(addr)).catch(() => ({ k: 'none' }));
+  picCache.set(addr, p);
+  return p;
+}
+function avatar(name, addr) {
+  const a = (addr || '').toLowerCase();
+  const el = avatarPlain(name, addr);
+  if (a.endsWith('@' + DOMAIN) && a !== 'hello@' + DOMAIN && typeof pxJson === 'function' && pxSession) {
+    loadPic(a).then((p) => {
+      if (!p || p.k === 'none') return;
+      el.style.background = 'none';
+      el.style.overflow = 'hidden';
+      el.textContent = '';
+      if (p.k === 'photo') el.append(h('img', { src: 'data:image/jpeg;base64,' + p.d, alt: '', style: 'width:100%;height:100%;object-fit:cover' }));
+      else el.innerHTML = pxGrad(a, p.s, p.n).replace('<svg ', '<svg width="100%" height="100%" ');
+    });
+  }
+  return el;
+}
+function avatarPlain(name, addr) { if (addr === 'hello@' + DOMAIN) { const a = h('div', { class: 'av', style: 'background:#000;overflow:hidden' }, h('img', { src: PX_LOGO, alt: 'PeerX', style: 'width:100%;height:100%' })); return a; } const t = (name || addr || '?').trim(); return h('div', { class: 'av', style: 'background:' + COLORS[hashCode(addr || '') % COLORS.length], text: (t[0] || '?').toUpperCase() }); }
 function mailTime(ms) {
   if (!ms) return '';
   const d = new Date(ms), n = new Date();
@@ -367,12 +433,16 @@ function render() {
     rows.append(r);
   }
   const listCol = h('div', { class: 'list' }, [
-    h('div', { class: 'lt' }, [h('h2', { text: FOLDERS.find((x) => x[0] === folder)[1] }), h('button', { class: 'icon', title: 'Check for mail', html: ICONS.refresh, onclick: () => sync(false) })]),
+    h('div', { class: 'lt' }, [h('button', { class: 'icon monly', title: 'Menu', html: MENU, onclick: () => { sideOpen = true; render(); } }), h('h2', { text: FOLDERS.find((x) => x[0] === folder)[1] }), h('button', { class: 'icon', title: 'Check for mail', html: ICONS.refresh, onclick: () => sync(false) }), h('button', { class: 'icon monly', title: 'New email', html: ICONS.pencil, onclick: () => compose({}) })]),
     h('label', { class: 'search', html: ICONS.search }, h('input', { placeholder: 'Search mail', value: query, oninput: (e) => { query = e.target.value; const pos = e.target.selectionStart; render(); const i = document.querySelector('.search input'); i.focus(); i.setSelectionRange(pos, pos); } })),
     rows,
   ]);
   const cur = list.find((t) => t.id === openThread) || (openThread && groups.has(openThread) ? { id: openThread, g: groups.get(openThread) } : null);
-  app.append(h('div', { class: 'app' + (cur ? ' reading' : '') }, [side, listCol, readPane(cur)]));
+  const shell = h('div', { class: 'app' + (cur ? ' reading' : '') + (sideOpen ? ' side-open' : '') }, [side, listCol, readPane(cur)]);
+  shell.addEventListener('click', (e) => { if (sideOpen && !e.target.closest('.side')) { sideOpen = false; render(); } });
+  side.addEventListener('click', (e) => { if (e.target.closest('.fold,.addr')) sideOpen = false; });
+  app.append(shell);
+  const bb = $('backbtn'); if (bb) bb.style.display = innerWidth <= 820 ? '' : 'none';
   if ($('rows')) $('rows').scrollTop = keep.list;
   if ($('rb') && cur && cur.id === lastRead) $('rb').scrollTop = keep.read;
   lastRead = cur ? cur.id : '';
@@ -430,6 +500,7 @@ function readPane(t) {
     act('unread', unread ? 'Mark as read' : 'Mark as unread', () => { mark(g, { r: unread }); }),
     h('span', { style: 'flex:1' }),
     act('more', 'More', (e) => {
+      e.stopPropagation(); // or the same click closes the menu at once
       const r = e.currentTarget.getBoundingClientRect();
       menu(r.right - 200, r.bottom + 4, [
         f === 'spam' ? { t: 'Not spam', f: () => move(g, 'inbox') } : { t: 'Spam', f: () => move(g, 'spam') },
@@ -611,10 +682,13 @@ async function printThread(g) {
 // ── Menus ──
 let menuEl = null;
 function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
-document.addEventListener('click', closeMenu);
+let menuAt = 0;
+// A click that opened a menu doesn't also close it.
+document.addEventListener('click', () => { if (performance.now() - menuAt > 80) closeMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 function menu(x, y, entries) {
   closeMenu();
+  menuAt = performance.now();
   menuEl = h('div', { class: 'menu' }, entries.filter(Boolean).map((e) => e === '-' ? h('hr') : h('button', { class: e.red ? 'red' : '', text: e.t, onclick: (ev) => { ev.stopPropagation(); closeMenu(); e.f(); } })));
   document.body.append(menuEl);
   const r = menuEl.getBoundingClientRect();
@@ -847,8 +921,17 @@ async function sendRaw(from, name, rcpts, subject, raw) {
 (async () => {
   pxOnGone = () => { toast('Signed out'); setTimeout(() => signOut(KIND, false), 800); };
   let s = await loadSession(KIND);
-  if (!s) s = await signIn(KIND, app, 'PeerX Mail', '<li>Open <b>PeerX</b> on your phone</li><li>Go to <b>Mail</b> › <b>⚙</b> › <b>Sign in on a computer</b></li><li>Point your phone at this code</li>');
+  if (!s) s = await signIn(KIND, app, 'PeerX Mail', '<li>Open <b>PeerX</b> on your phone</li><li>Go to <b>Cloud</b> › <b>⚙</b> › <b>Sign in on a computer</b></li><li>Point your phone at this code</li>');
   pxSession = s;
+  if (!s.mk) {
+    // Signed in (on another PeerX site) from a phone without PeerX Mail.
+    app.innerHTML = '';
+    app.append(h('div', { class: 'sign' }, h('div', { class: 'card', style: 'display:block;text-align:center' }, [
+      h('h1', { text: 'Mail isn\u2019t on this sign-in' }),
+      h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn blue', text: 'Sign in again', onclick: () => signOut(KIND, true) })),
+    ])));
+    return;
+  }
   watchEnd(KIND);
   setInterval(() => { const e = $('ends'); if (e) e.textContent = endsText(pxSession.until); }, 30000);
   app.innerHTML = '<div class="sign"><span class="spin"></span></div>';

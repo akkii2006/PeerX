@@ -32,7 +32,6 @@ const DAY = 86400_000;
 const MAX_RAW = 26 * 1024 * 1024;
 const WAIT_MS = 30 * DAY;
 const RETRY_MS = 2 * DAY;
-const MAX_MAIL = 10;
 const MAX_ALIASES = 5000;
 const MAX_DESTS = 50;
 const NAME_RE = /^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/;
@@ -47,7 +46,9 @@ export const BUILT_IN_RESERVED = [
   "relay", "cloud", "chat", "public", "www", "api", "info", "mail", "billing", "legal", "privacy", "news", "official",
 ];
 
-type Address = { owner: string; kind: "mail" | "forward"; at: number; dest?: string };
+/** An address's picture: a small photo (JPEG/PNG, base64) or a gradient style and seed. */
+type Picture = { k: "photo"; d: string; at: number } | { k: "grad"; s: number; n: number; at: number };
+type Address = { owner: string; kind: "mail" | "forward"; at: number; dest?: string; pic?: Picture };
 type Alias = { owner: string; parent: string; at: number; on: boolean; dest?: string; private?: boolean };
 type Dest = { confirmed: boolean; token?: string; at: number };
 type MailAccount = { pub: string; topic: string; mode: "device" | "cloud"; active?: string; sessions: string[]; move?: { from: string; to: string; at: number; have: string[] } };
@@ -331,13 +332,58 @@ export function createMail(opts: MailOptions) {
 
   function mine(me: string) {
     const a = acct(me);
-    const addresses = Object.entries(state.addresses).filter(([, x]) => x.owner === me).map(([name, x]) => ({ name, kind: x.kind, at: x.at, dest: x.dest ?? "" }));
+    const addresses = Object.entries(state.addresses).filter(([, x]) => x.owner === me).map(([name, x]) => ({ name, kind: x.kind, at: x.at, dest: x.dest ?? "", pic: picSummary(x.pic) }));
     const aliases = Object.entries(state.aliases).filter(([, x]) => x.owner === me).map(([name, x]) => ({
       name, parent: x.parent, at: x.at, on: x.on, dest: x.dest ?? "", private: !!x.private,
       saved: Object.values(state.reverse).filter((r) => r.owner === me && r.alias === name).length,
     }));
     const dests = Object.entries(state.dests[me] ?? {}).map(([email, d]) => ({ email, confirmed: d.confirmed }));
-    return { domain, topic: a.topic, mode: a.mode, active: a.active ?? "", addresses, aliases, dests, waiting: (state.waiting[me] ?? []).length, max: MAX_MAIL };
+    return { domain, topic: a.topic, mode: a.mode, active: a.active ?? "", addresses, aliases, dests, waiting: (state.waiting[me] ?? []).length, max: 0 }; // 0: no limit
+  }
+
+  // ── Pictures ─────────────────────────────────────────────────────────────
+  //
+  // Public on purpose (anyone with PeerX Mail who gets an email from the
+  // address can see it), and only what the owner chose. Removing it removes it.
+
+  const MAX_PHOTO = 48 * 1024;
+  function picSummary(p?: Picture) {
+    if (!p) return null;
+    return p.k === "grad" ? { k: "grad", s: p.s, n: p.n, at: p.at } : { k: "photo", at: p.at };
+  }
+  function setPicture(me: string, body: any) {
+    acct(me);
+    const name = str(body.name, 64).toLowerCase();
+    const a = has(state.addresses, name);
+    if (!a || a.owner !== me || a.kind !== "mail") throw new Fail(404, "No such address");
+    const kind = body.kind;
+    if (kind === "none") delete a.pic;
+    else if (kind === "grad") {
+      const s = Number(body.style), n = Number(body.seed);
+      if (!Number.isInteger(s) || s < 0 || s > 15 || !Number.isInteger(n) || n < 0 || n > 0x7fffffff) throw new Fail(400, "Bad request");
+      a.pic = { k: "grad", s, n, at: now() };
+    } else if (kind === "photo") {
+      const d = str(body.data, MAX_PHOTO * 2);
+      let raw: Buffer;
+      try { raw = Buffer.from(d, "base64"); } catch { throw new Fail(400, "Bad request"); }
+      const jpeg = raw.length > 3 && raw[0] === 0xff && raw[1] === 0xd8;
+      const png = raw.length > 8 && raw.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      if (!raw.length || raw.length > MAX_PHOTO || (!jpeg && !png)) throw new Fail(400, "That picture won't work");
+      a.pic = { k: "photo", d: raw.toString("base64"), at: now() };
+    } else throw new Fail(400, "Bad request");
+    changed();
+    flush();
+    return mine(me);
+  }
+  /** The picture for an address (an alias shows its address's). */
+  function pictureOf(addr: string) {
+    const a = addr.toLowerCase().trim();
+    if (!a.endsWith("@" + domain)) return { k: "none" };
+    const hit = lookup(a.slice(0, -1 - domain.length));
+    if (!hit || hit.kind !== "mail" || (hit.alias && !hit.alias.on) || !opts.accountOk(hit.owner)) return { k: "none" };
+    const p = has(state.addresses, hit.address)?.pic;
+    if (!p) return { k: "none" };
+    return p.k === "grad" ? { k: "grad", s: p.s, n: p.n, at: p.at } : { k: "photo", d: p.d, at: p.at };
   }
 
   function check(body: any) {
@@ -353,7 +399,6 @@ export function createMail(opts: MailOptions) {
     const problem = nameProblem(name);
     if (problem) throw new Fail(409, problem);
     const own = Object.values(state.addresses).filter((x) => x.owner === me);
-    if (kind === "mail" && own.filter((x) => x.kind === "mail").length >= MAX_MAIL) throw new Fail(403, `Up to ${MAX_MAIL} addresses`);
     if (kind === "forward" && own.some((x) => x.kind === "forward")) throw new Fail(403, "You already have a forwarding address");
     let dest: string | undefined;
     if (kind === "forward") {
@@ -812,7 +857,6 @@ export function createMail(opts: MailOptions) {
       }
     }
     flush();
-    console.log(`[mail] send accepted: ${parts.length} part(s)`);
     if (!sentTo) throw new Fail(400, "Nobody to send to");
     void a;
     return { ok: true };
@@ -845,7 +889,6 @@ export function createMail(opts: MailOptions) {
         try { raw = unlock(fs.readFileSync(path.join(OUT, o.id))); } catch { finishOut(o); continue; }
         const r = await (opts.deliver ?? deliverSmtp)(o.from, o.to, raw);
         // Only whether it worked and the other server's answer: never who or what.
-        console.log(`[mail] out ${r.ok ? "delivered" : `${r.permanent ? "refused" : "retry"}: ${r.error.replace(/\S+@\S+/g, "<addr>").slice(0, 300)}`}`);
         if (r.ok) { finishOut(o); continue; }
         o.tries++;
         if (r.permanent || now() + backoff(o.tries) > o.until) {
@@ -1110,6 +1153,7 @@ export function createMail(opts: MailOptions) {
           return;
         }
         if (p === "key") { acct(me); return reply(200, keyOf(url.searchParams.get("addr") ?? "")); }
+        if (p === "picture") { acct(me); return reply(200, pictureOf(url.searchParams.get("addr") ?? "")); }
         if (p === "admin/reserved") { if (!opts.isAdmin(me)) throw new Fail(403, "Only the admin can do that"); return reply(200, { reserved: state.reserved, builtIn: BUILT_IN_RESERVED }); }
         throw new Fail(404, "Not found");
       }
@@ -1125,6 +1169,7 @@ export function createMail(opts: MailOptions) {
           return reply(200, check(body));
         case "address": return reply(200, newAddress(me, body));
         case "address/rename": return reply(200, renameAddress(me, body));
+        case "picture": return reply(200, setPicture(me, body));
         case "address/delete": return reply(200, deleteAddress(me, body));
         case "forward/dest": return reply(200, setForwardDest(me, body));
         case "alias": return reply(200, newAlias(me, body));
@@ -1150,10 +1195,8 @@ export function createMail(opts: MailOptions) {
     };
     run().catch((e) => {
       if (e instanceof Fail) {
-        if (parts[1] === "send" || parts[1] === "in") console.log(`[mail] ${parts[1]} ${e.status}: ${e.message}`);
         reply(e.status, { error: e.message });
       } else {
-        console.log(`[mail] ${parts[1]} error: ${String(e?.message ?? e).replace(/\S+@\S+/g, "<addr>").slice(0, 200)}`);
         reply(500, { error: "The server had a problem" });
       }
     });

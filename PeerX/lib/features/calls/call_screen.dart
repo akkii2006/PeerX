@@ -174,7 +174,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                             ),
                           ],
                         ),
-                        child: PxAvatar(id: id, name: _name.isEmpty ? '?' : _name, size: 132),
+                        child: PxAvatar(id: id, name: _name.isEmpty ? '?' : _name, size: AppPrefs.instance.d('callAvatarSize')),
                       ),
                     ),
                   ),
@@ -251,7 +251,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                   ),
                 ),
                 child: Center(
-                  child: PxAvatar(id: _call.peerId ?? ' ', name: _name.isEmpty ? '?' : _name, size: 120),
+                  child: PxAvatar(id: _call.peerId ?? ' ', name: _name.isEmpty ? '?' : _name, size: AppPrefs.instance.d('callAvatarSize') * 0.9),
                 ),
               ),
 

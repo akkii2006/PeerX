@@ -228,7 +228,7 @@ export function createChatLinks(opts: ChatLinkOptions) {
 
   return {
     connect,
-    stats: () => ({ chatLinks: Object.values(saved.links).filter(live).length, chatLinksOff: !!saved.off }),
+    stats: () => ({ chatLinksOff: !!saved.off }),
     setOff(off: boolean) { saved.off = off; changed(); flush(); },
     purge,
     close() { clearInterval(timer); clearInterval(flushTimer); flush(); },

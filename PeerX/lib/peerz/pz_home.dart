@@ -693,7 +693,7 @@ Future<void> _pickPzSound(BuildContext context) => showModalBottomSheet<void>(
       ),
     );
 
-Widget _head(String t) => Padding(padding: const EdgeInsets.fromLTRB(4, 18, 4, 8), child: Text(t.toUpperCase(), style: TextStyle(color: kMuted, fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: 1)));
+Widget _head(String t) => Padding(padding: const EdgeInsets.fromLTRB(4, 18, 4, 8), child: Text(t, style: TextStyle(color: kMuted, fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: 1)));
 
 /// Accept and decline a friend request.
 Widget _answer(BuildContext context, String id) => Row(mainAxisSize: MainAxisSize.min, children: [

@@ -1,3 +1,4 @@
+import '../watch/watch.dart';
 import '../polls/poll.dart';
 import '../cloud/cloud_invite.dart';
 import '../location/location_card.dart';
@@ -90,6 +91,8 @@ String messagePreview(String? plaintext) {
   if (parsePzRequest(plaintext) != null) return 'PeerZ friend request';
   final poll = Poll.parse(plaintext);
   if (poll != null) return poll.preview;
+  final watch = WatchCard.parse(plaintext);
+  if (watch != null) return watch.preview;
   final game = GameCard.parse(plaintext);
   if (game != null) return game.name.isEmpty ? 'Game invite' : 'Wants to play ${game.name}';
   final quiz = FriendQuiz.parse(plaintext);

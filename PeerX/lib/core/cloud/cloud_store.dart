@@ -121,6 +121,8 @@ class CloudStore extends ChangeNotifier {
 
   int quota = 0, used = 0;
   bool mailOff = false;
+  /// The admin switched Shield off for this account.
+  bool shieldOff = false;
   bool admin = false, linksOff = false;
   List<CloudItem> items = [];
   final uploads = <CloudUpload>[];
@@ -155,6 +157,7 @@ class CloudStore extends ChangeNotifier {
     admin = j['admin'] == true;
     linksOff = j['linksOff'] == true;
     mailOff = j['mailOff'] == true;
+    shieldOff = j['shieldOff'] == true;
   }
 
   /// Phone data kept under an old "c-" Cloud ID moves to the new "PeerX-" one.
@@ -264,6 +267,7 @@ class CloudStore extends ChangeNotifier {
     items = [];
     quota = used = 0;
     mailOff = false;
+    shieldOff = false;
     admin = linksOff = false;
     notifyListeners();
   }
@@ -729,6 +733,7 @@ class CloudStore extends ChangeNotifier {
     downloading.clear();
     quota = used = 0;
     mailOff = false;
+    shieldOff = false;
     admin = linksOff = false;
     error = '';
     _pumping = false;

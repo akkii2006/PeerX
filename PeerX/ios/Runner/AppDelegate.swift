@@ -15,6 +15,8 @@ import UserNotifications
 import Vision
 import Speech
 import MapKit
+import NetworkExtension
+import AuthenticationServices
 import CoreLocation
 import ActivityKit
 import CoreImage
@@ -51,6 +53,9 @@ import flutter_callkit_incoming
     registerCutoutChannel()
     registerSpeechChannel()
     registerPlaceChannel()
+    registerShieldChannel()
+    registerLinksChannel()
+    registerAutofillChannel()
 
     UNUserNotificationCenter.current().delegate = self
     let authOptions: UNAuthorizationOptions = [.alert, .badge, .sound]
@@ -1217,6 +1222,285 @@ enum CloudFilesHost {
       result(nil)
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+}
+
+
+// MARK: - PeerX Shield (DNS tunnel, or Apple's encrypted DNS setting)
+
+extension AppDelegate {
+  static let shieldBundle = "com.mistyozai.peerx.Shield"
+
+  func registerShieldChannel() {
+    let channel = FlutterMethodChannel(name: "peerx/shield", binaryMessenger: engine.binaryMessenger)
+    channel.setMethodCallHandler { call, result in
+      let args = call.arguments as? [String: Any] ?? [:]
+      switch call.method {
+      case "privateStart": self.shieldStart(args, result)
+      case "privateStop": self.shieldStop(result)
+      case "pause": self.shieldMessage(["pause": args["until"] ?? 0], result)
+      case "lightSet": self.lightSet(args["url"] as? String ?? "", result)
+      case "lightRemove": self.lightRemove(result)
+      case "stats": self.shieldStats(result)
+      case "permState":
+        self.shieldManager { m in DispatchQueue.main.async { result(m != nil) } }
+      case "permAsk": self.shieldAsk(result)
+      case "vpnStart": self.vpnStart(args, result)
+      case "vpnSet": self.shieldMessage(args, result)
+      case "allowSet": self.shieldMessage(["allow": args["allow"] ?? []], result)
+      case "vpnStop": self.shieldStop(result)
+      case "vpnInfo": self.vpnInfo(result)
+      case "vpnKeygen":
+        let k = Curve25519.KeyAgreement.PrivateKey()
+        result(["priv": k.rawRepresentation.base64EncodedString(), "pub": k.publicKey.rawRepresentation.base64EncodedString()])
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func shieldManager(_ done: @escaping (NETunnelProviderManager?) -> Void) {
+    NETunnelProviderManager.loadAllFromPreferences { list, _ in
+      done(list?.first { ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == AppDelegate.shieldBundle })
+    }
+  }
+
+  private func shieldStart(_ cfg: [String: Any], _ result: @escaping FlutterResult) {
+    shieldManager { existing in
+      let m = existing ?? NETunnelProviderManager()
+      let p = NETunnelProviderProtocol()
+      p.providerBundleIdentifier = AppDelegate.shieldBundle
+      p.serverAddress = "PeerX"
+      p.providerConfiguration = cfg
+      m.protocolConfiguration = p
+      m.localizedDescription = "PeerX Shield"
+      m.isEnabled = true
+      // Stays on across restarts and network changes.
+      m.onDemandRules = [NEOnDemandRuleConnect()]
+      m.isOnDemandEnabled = true
+      m.saveToPreferences { err in
+        if let err = err as NSError? {
+          DispatchQueue.main.async {
+            result(FlutterError(code: err.domain == NEVPNErrorDomain && err.code == NEVPNError.configurationReadWriteFailed.rawValue ? "denied" : "failed", message: "Shield needs permission to start", details: nil))
+          }
+          return
+        }
+        m.loadFromPreferences { _ in
+          let session = m.connection as? NETunnelProviderSession
+          let running = m.connection.status == .connected || m.connection.status == .connecting
+          if running && AppDelegate.tunnelMode != "vpn" {
+            // Already running Shield: hand it the new session.
+            if let data = try? JSONSerialization.data(withJSONObject: cfg) { try? session?.sendProviderMessage(data) }
+            DispatchQueue.main.async { result(true) }
+          } else {
+            AppDelegate.tunnelMode = "shield"
+            self.restart(m) { DispatchQueue.main.async { result(true) } }
+          }
+        }
+      }
+    }
+  }
+
+  static var tunnelMode: String {
+    get { UserDefaults.standard.string(forKey: "px_tunnel_mode") ?? "" }
+    set { UserDefaults.standard.set(newValue, forKey: "px_tunnel_mode") }
+  }
+
+  /// Stops the tunnel if it's running, then starts it with its new settings.
+  private func restart(_ m: NETunnelProviderManager, _ done: @escaping () -> Void) {
+    let start = {
+      try? (m.connection as? NETunnelProviderSession)?.startVPNTunnel()
+      done()
+    }
+    if m.connection.status == .disconnected || m.connection.status == .invalid { start(); return }
+    var token: NSObjectProtocol?
+    var finished = false
+    let finish = {
+      if finished { return }
+      finished = true
+      if let t = token { NotificationCenter.default.removeObserver(t) }
+      start()
+    }
+    token = NotificationCenter.default.addObserver(forName: .NEVPNStatusDidChange, object: m.connection, queue: .main) { _ in
+      if m.connection.status == .disconnected { finish() }
+    }
+    m.connection.stopVPNTunnel()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { finish() }
+  }
+
+  /// The PeerX VPN: the same tunnel, in its VPN mode, to one VPN server.
+  private func vpnStart(_ cfg: [String: Any], _ result: @escaping FlutterResult) {
+    UserDefaults(suiteName: AppDelegate.shareGroup)?.removeObject(forKey: "vpn_off")
+    shieldManager { existing in
+      let m = existing ?? NETunnelProviderManager()
+      let p = NETunnelProviderProtocol()
+      p.providerBundleIdentifier = AppDelegate.shieldBundle
+      p.serverAddress = "PeerX"
+      var c = cfg
+      c["mode"] = "vpn"
+      p.providerConfiguration = c
+      m.protocolConfiguration = p
+      m.localizedDescription = "PeerX"
+      m.isEnabled = true
+      m.onDemandRules = [NEOnDemandRuleConnect()]
+      m.isOnDemandEnabled = true
+      m.saveToPreferences { err in
+        if let err = err as NSError? {
+          DispatchQueue.main.async {
+            result(FlutterError(code: err.domain == NEVPNErrorDomain && err.code == NEVPNError.configurationReadWriteFailed.rawValue ? "denied" : "failed", message: "The VPN needs permission to start", details: nil))
+          }
+          return
+        }
+        m.loadFromPreferences { _ in
+          AppDelegate.tunnelMode = "vpn"
+          self.restart(m) { DispatchQueue.main.async { result(true) } }
+        }
+      }
+    }
+  }
+
+  private func vpnInfo(_ result: @escaping FlutterResult) {
+    let g = UserDefaults(suiteName: AppDelegate.shareGroup)
+    shieldManager { m in
+      let st = m?.connection.status ?? .invalid
+      let mode = ((m?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration?["mode"] as? String) ?? ""
+      var info: [String: Any] = [:]
+      if let d = g?.data(forKey: "vpn_info"), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { info = j }
+      DispatchQueue.main.async {
+        result([
+          "mode": mode,
+          "status": st == .connected ? "on" : (st == .connecting || st == .reasserting ? "connecting" : "off"),
+          "off": g?.string(forKey: "vpn_off") as Any,
+          "info": info,
+        ])
+      }
+    }
+  }
+
+  /// Asks iOS once for the VPN permission (Shield stays off until turned on).
+  private func shieldAsk(_ result: @escaping FlutterResult) {
+    shieldManager { existing in
+      if existing != nil { DispatchQueue.main.async { result(true) }; return }
+      let m = NETunnelProviderManager()
+      let p = NETunnelProviderProtocol()
+      p.providerBundleIdentifier = AppDelegate.shieldBundle
+      p.serverAddress = "PeerX"
+      m.protocolConfiguration = p
+      m.localizedDescription = "PeerX Shield"
+      m.isEnabled = false
+      m.isOnDemandEnabled = false
+      m.saveToPreferences { err in DispatchQueue.main.async { result(err == nil) } }
+    }
+  }
+
+  private func shieldStop(_ result: @escaping FlutterResult) {
+    shieldManager { m in
+      guard let m = m else { DispatchQueue.main.async { result(true) }; return }
+      // Stopped, but kept: removing it would make iOS ask for permission
+      // (and the passcode) again the next time Shield is turned on.
+      m.isOnDemandEnabled = false
+      m.saveToPreferences { _ in
+        m.connection.stopVPNTunnel()
+        DispatchQueue.main.async { result(true) }
+      }
+    }
+  }
+
+  private func shieldMessage(_ msg: [String: Any], _ result: @escaping FlutterResult) {
+    shieldManager { m in
+      if let m = m, let s = m.connection as? NETunnelProviderSession, let data = try? JSONSerialization.data(withJSONObject: msg) {
+        try? s.sendProviderMessage(data)
+      }
+      DispatchQueue.main.async { result(true) }
+    }
+  }
+
+  private func lightSet(_ url: String, _ result: @escaping FlutterResult) {
+    guard let u = URL(string: url) else { result(FlutterError(code: "failed", message: "Bad address", details: nil)); return }
+    let mgr = NEDNSSettingsManager.shared()
+    mgr.loadFromPreferences { _ in
+      let doh = NEDNSOverHTTPSSettings(servers: [])
+      doh.serverURL = u
+      mgr.dnsSettings = doh
+      mgr.localizedDescription = "PeerX Shield"
+      mgr.saveToPreferences { err in
+        DispatchQueue.main.async {
+          if err != nil { result(FlutterError(code: "failed", message: "Couldn't set PeerX Shield's DNS", details: nil)) } else { result(true) }
+        }
+      }
+    }
+  }
+
+  private func lightRemove(_ result: @escaping FlutterResult) {
+    let mgr = NEDNSSettingsManager.shared()
+    mgr.loadFromPreferences { _ in
+      if mgr.dnsSettings == nil { DispatchQueue.main.async { result(true) }; return }
+      mgr.removeFromPreferences { _ in DispatchQueue.main.async { result(true) } }
+    }
+  }
+
+  private func shieldStats(_ result: @escaping FlutterResult) {
+    let g = UserDefaults(suiteName: AppDelegate.shareGroup)
+    NEDNSSettingsManager.shared().loadFromPreferences { _ in
+      let light = NEDNSSettingsManager.shared().isEnabled
+      self.shieldManager { m in
+        let status = m?.connection.status ?? .invalid
+        DispatchQueue.main.async {
+          result([
+            "day": g?.string(forKey: "shield_day") ?? "",
+            "blocked": g?.integer(forKey: "shield_blocked") ?? 0,
+            "running": status == .connected,
+            "lightEnabled": light,
+          ])
+        }
+      }
+    }
+  }
+}
+
+
+// MARK: - Links into the app (peerx://web?c=… from a computer sign-in page)
+
+extension AppDelegate {
+  static var linksChannel: FlutterMethodChannel?
+  static var pendingLink: String?
+
+  static func gotLink(_ url: String) {
+    pendingLink = url
+    linksChannel?.invokeMethod("link", arguments: nil)
+  }
+
+  func registerLinksChannel() {
+    let channel = FlutterMethodChannel(name: "peerx/links", binaryMessenger: engine.binaryMessenger)
+    channel.setMethodCallHandler { call, result in
+      if call.method == "take" {
+        result(AppDelegate.pendingLink)
+        AppDelegate.pendingLink = nil
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    AppDelegate.linksChannel = channel
+  }
+}
+
+
+// MARK: - AutoFill: which logins PeerX has (names only), so the keyboard can suggest them
+
+extension AppDelegate {
+  func registerAutofillChannel() {
+    let channel = FlutterMethodChannel(name: "peerx/autofill", binaryMessenger: engine.binaryMessenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "identities" else { result(FlutterMethodNotImplemented); return }
+      let list = (call.arguments as? [[String: Any]]) ?? []
+      let ids: [ASPasswordCredentialIdentity] = list.compactMap { x in
+        guard let host = x["host"] as? String, !host.isEmpty, let user = x["user"] as? String, !user.isEmpty else { return nil }
+        return ASPasswordCredentialIdentity(serviceIdentifier: ASCredentialServiceIdentifier(identifier: host, type: .domain), user: user, recordIdentifier: x["id"] as? String)
+      }
+      ASCredentialIdentityStore.shared.getState { state in
+        guard state.isEnabled else { DispatchQueue.main.async { result(false) }; return }
+        ASCredentialIdentityStore.shared.replaceCredentialIdentities(with: ids) { _, _ in DispatchQueue.main.async { result(true) } }
+      }
     }
   }
 }

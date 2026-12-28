@@ -28,8 +28,8 @@ import fs from "fs";
 import { IncomingMessage, ServerResponse } from "http";
 import path from "path";
 
-export type WebKind = "c" | "m";
-type Session = { owner: string; kind: WebKind; key: string; until: number; at: number; label: string };
+export type WebKind = "c" | "m" | "a";
+type Session = { owner: string; kind: WebKind; key: string; until: number; pw?: boolean; auth?: boolean };
 type Pending = { pub: string; kind: WebKind; label: string; until: number; done?: { sid: string; box: string } };
 export type Inner = (method: string, path: string, headers: Record<string, string>, body: Buffer) => Promise<{ status: number; type: string; body: Buffer }>;
 
@@ -56,10 +56,29 @@ const CLOUD_ALLOWED: [string, RegExp][] = [
   ["PUT", new RegExp(`^/cloud/files/${FILE_ID}/c/\\d{1,6}$`)],
   ["POST", new RegExp(`^/cloud/files/${FILE_ID}/(done|meta|delete)$`)],
 ];
+/** Sharing, from a Cloud (or every-site) sign-in: public links, short links,
+ *  shared folders. Sealed in the browser like on the phone. */
+const SHARE_ALLOWED: [string, RegExp][] = [
+  ["GET", /^\/cloud\/links$/],
+  ["POST", /^\/cloud\/links$/],
+  ["POST", /^\/cloud\/links\/[A-Za-z0-9_-]{4,64}\/delete$/],
+  ["GET", /^\/cloud\/short$/],
+  ["POST", /^\/cloud\/short$/],
+  ["POST", /^\/cloud\/short\/[A-Za-z0-9_-]{4,64}\/delete$/],
+  ["POST", /^\/cloud\/shares$/],
+  ["GET", /^\/cloud\/shares\/[A-Za-z0-9_-]{4,64}\/people$/],
+  ["POST", /^\/cloud\/shares\/[A-Za-z0-9_-]{4,64}\/(invite|meta|remove|uninvite|delete)$/],
+  ["GET", /^\/pub\/f\/[A-Za-z0-9_-]{4,64}$/],
+  ["POST", /^\/pub\/f\/[A-Za-z0-9_-]{4,64}\/files$/],
+  ["GET", new RegExp(`^/pub/f/[A-Za-z0-9_-]{4,64}/files/${FILE_ID}/c/\\d{1,6}$`)],
+  ["PUT", new RegExp(`^/pub/f/[A-Za-z0-9_-]{4,64}/files/${FILE_ID}/c/\\d{1,6}$`)],
+  ["POST", new RegExp(`^/pub/f/[A-Za-z0-9_-]{4,64}/files/${FILE_ID}/(done|meta|delete)$`)],
+];
 const MAIL_ALLOWED: [string, RegExp][] = [
   ...CLOUD_ALLOWED,
   ["GET", /^\/mail\/me$/],
   ["GET", /^\/mail\/key$/],
+  ["GET", /^\/mail\/picture$/],
   ["POST", /^\/mail\/session$/],
   ["GET", /^\/mail\/waiting$/],
   ["GET", /^\/mail\/waiting\/[A-Za-z0-9_-]{16,32}$/],
@@ -67,9 +86,22 @@ const MAIL_ALLOWED: [string, RegExp][] = [
   ["POST", /^\/mail\/send$/],
 ];
 
-export function allowedFor(kind: WebKind, method: string, p: string): boolean {
+/** Cloud records a computer may use: notes and calendar always (Cloud
+ *  sessions), passwords and authenticator codes only if ticked on the phone. */
+function recordAllowed(kind: WebKind, method: string, bare: string, flags: { pw?: boolean; auth?: boolean }): boolean {
+  const m = /^\/cloud\/r\/(notes|cal|pw|auth)(\/delete)?$/.exec(bare);
+  if (!m || kind === "m") return false;
+  if ((m[2] && method !== "POST") || (!m[2] && method !== "GET" && method !== "POST")) return false;
+  if (m[1] === "pw") return !!flags.pw;
+  if (m[1] === "auth") return !!flags.auth;
+  return true;
+}
+
+export function allowedFor(kind: WebKind, method: string, p: string, flags: { pw?: boolean; auth?: boolean } = {}): boolean {
   const bare = p.split("?")[0];
-  return (kind === "m" ? MAIL_ALLOWED : CLOUD_ALLOWED).some(([m, re]) => m === method && re.test(bare));
+  if (bare.startsWith("/cloud/r/")) return recordAllowed(kind, method, bare, flags);
+  if (kind !== "m" && SHARE_ALLOWED.some(([m, re]) => m === method && re.test(bare))) return true;
+  return (kind === "c" ? CLOUD_ALLOWED : MAIL_ALLOWED).some(([m, re]) => m === method && re.test(bare));
 }
 
 export function sealEnv(key: Buffer, aad: string, plain: Buffer): Buffer {
@@ -120,6 +152,7 @@ export function createWeb(opts: WebOpts) {
   try {
     const j = JSON.parse(fs.readFileSync(file, "utf8"));
     if (j && typeof j.sessions === "object") sessions = j.sessions;
+    for (const x of Object.values(sessions) as any[]) { delete x.at; delete x.label; } // not kept any more
   } catch {}
   let dirty = false;
   function save() {
@@ -191,7 +224,7 @@ export function createWeb(opts: WebOpts) {
   function start(body: any, ip: string) {
     if (limited(`start:${ip}`, 30) || limited("start:all", 2000)) throw new Fail(429, "Slow down a little");
     const pub = str(body.pub, 64);
-    const kind: WebKind = body.kind === "m" ? "m" : "c";
+    const kind: WebKind = body.kind === "m" ? "m" : body.kind === "a" ? "a" : "c";
     if (!B64U.test(pub) || Buffer.from(pub, "base64url").length !== 32) throw new Fail(400, "Bad request");
     const label = str(body.label, 60).replace(/[^\w .()-]/g, "").slice(0, 40);
     if (pending.size > 5000) sweep();
@@ -235,7 +268,7 @@ export function createWeb(opts: WebOpts) {
     const pid = str(body.pid, 64);
     const p = pending.get(pid);
     if (!p || p.until < now() || p.done) throw new Fail(410, "That code ran out. Scan the new one");
-    const kind: WebKind = body.kind === "m" ? "m" : "c";
+    const kind: WebKind = body.kind === "m" ? "m" : body.kind === "a" ? "a" : "c";
     if (kind !== p.kind) throw new Fail(400, "Bad request");
     const key = str(body.sk, 64);
     if (Buffer.from(key, "base64").length !== 32) throw new Fail(400, "Bad request");
@@ -246,12 +279,13 @@ export function createWeb(opts: WebOpts) {
     const mine = Object.entries(sessions).filter(([, s]) => s.owner === me);
     if (mine.length >= 20) throw new Fail(409, "Sign out of a computer first");
     const sid = randomBytes(18).toString("base64url");
-    sessions[sid] = { owner: me, kind, key, until, at: now(), label: p.label };
+    sessions[sid] = { owner: me, kind, key, until, ...(kind !== "m" && body.pw === true ? { pw: true } : {}), ...(kind !== "m" && body.auth === true ? { auth: true } : {}) };
     changed();
     save();
     p.done = { sid, box };
     wake(pid);
-    return { id: sid };
+    // The browser's name goes back to the phone, which keeps it; not kept here.
+    return { id: sid, label: p.label };
   }
 
   function list(me: string) {
@@ -259,8 +293,8 @@ export function createWeb(opts: WebOpts) {
     return {
       sessions: Object.entries(sessions)
         .filter(([, s]) => s.owner === me)
-        .map(([id, s]) => ({ id, kind: s.kind, until: s.until, at: s.at, label: s.label }))
-        .sort((a, b) => b.at - a.at),
+        .map(([id, s]) => ({ id, kind: s.kind, until: s.until }))
+        .sort((a, b) => b.until - a.until),
     };
   }
 
@@ -299,14 +333,14 @@ export function createWeb(opts: WebOpts) {
 
     const method = String(f.head.m ?? "GET").toUpperCase();
     const p = String(f.head.p ?? "");
-    if (p === "/web/me") return answer(res, key, n, 200, { kind: s.kind, until: s.until, id: s.owner });
+    if (p === "/web/me") return answer(res, key, n, 200, { kind: s.kind, until: s.until, id: s.owner, pw: !!s.pw, auth: !!s.auth });
     if (p === "/web/bye") {
       delete sessions[sid];
       changed();
       save();
       return answer(res, key, n, 200, { ok: true });
     }
-    if (!p.startsWith("/") || p.includes("..") || !allowedFor(s.kind, method, p)) return answer(res, key, n, 403, { error: "Not from a computer" });
+    if (!p.startsWith("/") || p.includes("..") || !allowedFor(s.kind, method, p, s)) return answer(res, key, n, 403, { error: "Not from a computer" });
     try {
       const r = await opts.inner(method, p, {
         authorization: `Bearer ${opts.tokenFor(s.owner)}`,
@@ -349,6 +383,13 @@ export function createWeb(opts: WebOpts) {
       const me = opts.who(req);
       if (!me) { req.resume(); return send(401, { error: "Log in again" }); }
       if (parts[1] === "approve" && req.method === "POST") return send(200, approve(me, await json(req)));
+      // A typed or pasted code (instead of the QR): the browser's key for it.
+      // The phone checks it against the fingerprint in the code itself.
+      if (parts[1] === "pub" && parts.length === 3 && req.method === "GET") {
+        const p = pending.get(parts[2]);
+        if (!p || p.until < now() || p.done) return send(410, { error: "That code ran out. Use the new one" });
+        return send(200, { pub: p.pub, kind: p.kind });
+      }
       if (parts[1] === "sessions" && req.method === "GET") return send(200, list(me));
       if (parts[1] === "end" && req.method === "POST") return send(200, end(me, await json(req)));
       req.resume();

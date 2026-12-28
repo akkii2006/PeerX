@@ -370,6 +370,15 @@ class _Meta extends StatelessWidget {
           if (AppPrefs.instance.b('showMarkIcons') && marks.isPinned(message.conversationId, message.messageId)) ...[Icon(CupertinoIcons.pin_fill, size: 10, color: color), const SizedBox(width: 3)],
           if (AppPrefs.instance.b('showEditedLabel') && marks.isEdited(message.messageId)) Text('edited  ', style: style.copyWith(fontStyle: FontStyle.italic)),
           if (AppPrefs.instance.showBubbleTime && showTime) Text(clockTime(context, message.sentAt), style: style),
+          // Sent, delivered, seen: one tick, two, two filled in.
+          if (mine && AppPrefs.instance.showTicks && showTime) ...[
+            const SizedBox(width: 3),
+            if (message.isQueued)
+              Icon(CupertinoIcons.clock, size: 10, color: color)
+            else
+              Text(message.seenAt != null || message.delivered ? '✓✓' : '✓',
+                  style: style.copyWith(letterSpacing: -3, fontWeight: message.seenAt != null ? FontWeight.w900 : FontWeight.w500)),
+          ],
         ],
       ),
     );

@@ -2,6 +2,9 @@
 // in the page itself. See webCore.ts for the formats and sign-in.
 
 export const cloudCss = String.raw`
+.pdfp{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px 0;-webkit-overflow-scrolling:touch}
+.pdfpg{background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.35);max-width:100%;flex:none}
+.pdfpg canvas{width:100%;height:100%;display:block}
 .app{display:grid;grid-template-columns:232px 1fr;height:100vh}
 .side{background:var(--bg2);display:flex;flex-direction:column;padding:16px 12px;gap:4px;border-right:.5px solid var(--sep)}
 .side .brand{padding:4px 8px 16px}
@@ -68,12 +71,37 @@ export const cloudCss = String.raw`
 .view .card2{background:var(--bg2);color:var(--label);border-radius:18px;padding:34px 40px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
 .loadbar{height:4px;width:260px;border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden}
 .loadbar i{display:block;height:100%;background:#fff;transition:width .2s}
-@media (max-width:760px){.app{grid-template-columns:1fr}.side{display:none}.search{width:150px}}
+.mbar{display:none}
+@media (max-width:1100px){.app{grid-template-columns:200px 1fr}.grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}
+@media (max-width:760px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:100dvh}
+  .mbar{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;border-bottom:.5px solid var(--sep);background:var(--bg)}
+  .mbar b{font-size:17px}
+  .side{display:none;position:fixed;inset:0 25% 0 0;z-index:45;box-shadow:var(--shadow);padding-top:calc(env(safe-area-inset-top) + 16px)}
+  .app.side-open .side{display:flex}
+  .app.side-open:after{content:"";position:fixed;inset:0 0 0 75%;background:rgba(0,0,0,.3);z-index:44}
+  .top{flex-wrap:wrap;padding:10px 14px}
+  .crumbs{font-size:17px;min-width:100%;order:-1}
+  .search{flex:1;width:auto}
+  .body{padding:12px 12px calc(env(safe-area-inset-bottom) + 70px)}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+  .rows .row{grid-template-columns:36px 1fr 70px}.rows .row small:last-child{display:none}
+  .ups{left:12px;right:12px;width:auto;bottom:calc(env(safe-area-inset-bottom) + 12px)}
+  .view .vb{padding:0 8px calc(env(safe-area-inset-bottom) + 12px)}
+  .view .nav2{display:none}
+  .sheet{min-width:0;width:92vw}
+  .form{grid-template-columns:1fr}
+  .codes{padding:12px;grid-template-columns:1fr}
+  .status{padding:18px}
+}
 `;
 
 export const cloudScript = String.raw`
 const KIND = 'c';
 let items = [], used = 0, quota = 0, folder = '', query = '', mode = localStorage.getItem('px-view') || 'grid';
+let section = 'files', sideOpen = false;
+const SECTIONS = [['files', 'Files', 'grid'], ['notes', 'Notes', 'pencil'], ['cal', 'Calendar', 'cal'], ['pw', 'Passwords', 'lock'], ['auth', 'Authenticator', 'shield'], ['links', 'Links', 'link'], ['status', 'Status', 'pulse']];
+function sectionsAllowed() { const rk = pxSession.rk || {}; return SECTIONS.filter(([k]) => k === 'files' || k === 'status' || k === 'links' || rk[k]); }
 const sel = new Set();
 const app = $('app');
 
@@ -129,11 +157,15 @@ function render() {
   const pct = quota ? Math.min(100, used / quota * 100) : 0;
   const side = h('div', { class: 'side' }, [
     h('div', { class: 'brand' }, [h('i', { text: '☁' }), 'PeerX Cloud']),
-    h('button', { class: 'nav' + (!query ? ' on' : ''), html: ICONS.grid + 'All files', onclick: () => { query = ''; folder = ''; sel.clear(); render(); } }),
+    h('div', { class: 'navs' }, sectionsAllowed().map(([k, t, ic]) => h('button', { class: 'nav' + (section === k ? ' on' : ''), html: (ICONS[ic] || ICONS.grid) + t, onclick: () => { section = k; sideOpen = false; history.replaceState(null, '', k === 'files' ? location.pathname : '#' + k); if (k === 'files') { query = ''; folder = ''; sel.clear(); } render(); } }))),
     h('div', { class: 'meter' }, [h('small', { text: 'Storage' }), h('div', { class: 'bar', html: '<i style="width:' + pct + '%"></i>' }), h('small', { text: size(used) + ' of ' + size(quota) })]),
     h('div', { class: 'who' }, [h('div', {}, [h('div', { style: 'font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px', title: pxSession.id, text: pxSession.id }), h('div', { class: 'ends', id: 'ends', text: endsText(pxSession.until) })]),
       h('button', { class: 'icon', title: 'Sign out', html: ICONS.out, onclick: () => signOut(KIND, true) })]),
   ]);
+  if (section !== 'files') {
+    app.append(h('div', { class: 'app' + (sideOpen ? ' side-open' : '') }, [side, mobileBar(), sectionMain(section)]));
+    return;
+  }
   const crumbs = h('div', { class: 'crumbs' });
   if (query) crumbs.append(h('button', { text: 'Search' }));
   else {
@@ -145,12 +177,18 @@ function render() {
     crumbs, search,
     h('button', { class: 'icon', title: mode === 'grid' ? 'List' : 'Icons', html: mode === 'grid' ? ICONS.list : ICONS.grid, onclick: () => { mode = mode === 'grid' ? 'list' : 'grid'; localStorage.setItem('px-view', mode); render(); } }),
     h('button', { class: 'icon', title: 'New folder', html: ICONS.folderPlus, onclick: newFolder }),
+    h('button', { class: 'icon', title: 'New shared folder', html: ICONS.people, onclick: newShared }),
     h('button', { class: 'btn blue', html: ICONS.up.replace('<svg', '<svg width="16" height="16"') + 'Upload', onclick: pick }),
   ]);
   const main = h('div', { class: 'main', id: 'main' }, [top, h('div', { id: 'selbar' }), h('div', { class: 'body', id: 'body' })]);
-  app.append(h('div', { class: 'app' }, [side, main]));
+  app.append(h('div', { class: 'app' + (sideOpen ? ' side-open' : '') }, [side, mobileBar(), main]));
   renderBody();
   dropZone(main);
+}
+/** Phones: a bar with the menu (the sidebar slides in). */
+function mobileBar() {
+  const t = (SECTIONS.find((x) => x[0] === section) || SECTIONS[0])[1];
+  return h('div', { class: 'mbar' }, [h('button', { class: 'icon', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>', onclick: () => { sideOpen = !sideOpen; render(); } }), h('b', { text: t })]);
 }
 function renderBody() {
   const body = $('body');
@@ -208,7 +246,7 @@ function wire(el, it) {
 function go(f) { folder = f; query = ''; sel.clear(); render(); }
 function open(it) {
   if (it.meta.kind === 'folder') {
-    if (it.meta.sh) { toast('Shared folders open in the app for now'); return; }
+    if (it.meta.sh) { openShared(it); return; }
     go(it.id); return;
   }
   view(it);
@@ -217,10 +255,13 @@ function open(it) {
 // ── Menus and dialogs ──
 let menuEl = null;
 function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
-document.addEventListener('click', closeMenu);
+let menuAt = 0;
+// A click that opened a menu doesn't also close it.
+document.addEventListener('click', () => { if (performance.now() - menuAt > 80) closeMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMenu(); closeView(); } });
 function menu(x, y, entries) {
   closeMenu();
+  menuAt = performance.now();
   menuEl = h('div', { class: 'menu' }, entries.map((e) => e === '-' ? h('hr') : h('button', { class: e.red ? 'red' : '', text: e.t, onclick: (ev) => { ev.stopPropagation(); closeMenu(); e.f(); } })));
   document.body.append(menuEl);
   const r = menuEl.getBoundingClientRect();
@@ -233,6 +274,7 @@ function menuFor(it, x, y) {
   menu(x, y, [
     one ? { t: 'Open', f: () => open(it) } : null,
     files.every((f) => f.meta.kind !== 'folder') ? { t: 'Download', f: () => files.forEach((f) => download(f)) } : null,
+    one && it.meta.kind !== 'folder' ? { t: 'Get link', f: () => linkDialog(it) } : null,
     one ? { t: 'Rename', f: () => rename(it) } : null,
     { t: 'Move to…', f: () => moveTo(files) },
     '-',
@@ -298,13 +340,17 @@ async function doMove(files, to) {
   } catch (e) { toast(e.message); }
 }
 async function del(files) {
-  if (files.some((f) => f.meta.sh)) { toast('Delete shared folders in the app'); return; }
   const ok = await confirmBox(files.length === 1 ? 'Delete "' + files[0].meta.n + '"?' : 'Delete ' + files.length + ' items?', 'Delete');
   if (!ok) return;
   const all = new Set();
   const add = (i) => { if (all.has(i.id)) return; all.add(i.id); if (i.meta.kind === 'folder') items.filter((x) => x.meta.f === i.id).forEach(add); };
   files.forEach(add);
-  try { for (const id of all) await pxJson('POST', '/cloud/files/' + id + '/delete', {}); sel.clear(); await refresh(); toast('Deleted'); } catch (e) { toast(e.message); }
+  try {
+    // A shared folder goes for everyone in it, with all that's in it.
+    for (const id of all) { const x = byId(id); if (x && x.meta.sh) { try { await pxJson('POST', '/cloud/shares/' + x.meta.sh + '/delete', {}); } catch (e) { if (e.status !== 404) throw e; } } }
+    for (const id of all) await pxJson('POST', '/cloud/files/' + id + '/delete', {});
+    sel.clear(); await refresh(); toast('Deleted');
+  } catch (e) { toast(e.message); }
 }
 
 // ── Opening and downloading ──
@@ -352,9 +398,56 @@ async function view(it) {
     if (t.startsWith('image/')) el = h('img', { src: viewUrl, alt: m.n });
     else if (t.startsWith('video/')) el = h('video', { src: viewUrl, controls: true, autoplay: true });
     else if (t.startsWith('audio/')) el = h('audio', { src: viewUrl, controls: true, autoplay: true });
-    else el = h('iframe', { src: viewUrl, title: m.n });
+    else {
+      // PDFs: drawn here page by page (works in every browser, phones too),
+      // plus a new tab with the browser's own viewer.
+      const pages = h('div', { class: 'pdfp' }, h('span', { class: 'spin' }));
+      el = h('div', { style: 'width:100%;height:100%;display:flex;flex-direction:column;gap:10px;min-height:0' }, [
+        pages,
+        h('div', { style: 'text-align:center' }, h('a', { class: 'btn', href: viewUrl, target: '_blank', rel: 'noopener', text: 'Open in new tab', style: 'color:#fff;background:rgba(255,255,255,.16);text-decoration:none' })),
+      ]);
+      drawPdf(pages, b, () => viewEl === mine).catch(() => { if (viewEl === mine) pages.replaceChildren(h('iframe', { src: viewUrl, title: m.n, style: 'width:100%;height:100%;border:0' })); });
+    }
   }
   bar.replaceWith(el);
+}
+let pdfLib = null;
+async function drawPdf(box, bytes, still) {
+  if (!pdfLib) {
+    pdfLib = await import('/pdfjs/pdf.min.mjs');
+    pdfLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
+  }
+  const doc = await pdfLib.getDocument({ data: bytes.slice(), isEvalSupported: false, enableXfa: false }).promise;
+  box.replaceChildren();
+  const width = Math.min(box.clientWidth || innerWidth, 1100) - 8;
+  const ratio = Math.min(devicePixelRatio || 1, 2);
+  // Pages drawn as they come into view.
+  const io = new IntersectionObserver((es) => {
+    for (const e of es) {
+      if (!e.isIntersecting || e.target.dataset.done) continue;
+      e.target.dataset.done = '1';
+      const n = +e.target.dataset.n;
+      doc.getPage(n).then((page) => {
+        if (!still()) return;
+        const v0 = page.getViewport({ scale: 1 });
+        const scale = width / v0.width;
+        const v = page.getViewport({ scale: scale * ratio });
+        const c = e.target.querySelector('canvas');
+        c.width = Math.floor(v.width); c.height = Math.floor(v.height);
+        return page.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+      }).catch(() => {});
+    }
+  }, { root: box, rootMargin: '600px 0px' });
+  for (let n = 1; n <= doc.numPages; n++) {
+    const first = await (n === 1 ? doc.getPage(1) : Promise.resolve(null));
+    const v0 = first ? first.getViewport({ scale: 1 }) : null;
+    const pg = h('div', { class: 'pdfpg' }, h('canvas', {}));
+    pg.dataset.n = String(n);
+    pg.style.aspectRatio = v0 ? v0.width + ' / ' + v0.height : '1 / 1.414';
+    pg.style.width = width + 'px';
+    box.append(pg);
+    io.observe(pg);
+  }
 }
 document.addEventListener('keydown', (e) => {
   if (!viewEl) return;
@@ -442,6 +535,11 @@ function dropZone(main) {
   let s = await loadSession(KIND);
   if (!s) s = await signIn(KIND, app, 'PeerX Cloud', '<li>Open <b>PeerX</b> on your phone</li><li>Go to <b>Cloud</b> › <b>⚙</b> › <b>Sign in on a computer</b></li><li>Point your phone at this code</li>');
   pxSession = s;
+  // Opened at a section (peerx.win's Notes, Calendar or Passwords buttons).
+  const byHost = { '/notes': 'notes', '/calendar': 'cal', '/passwords': 'pw' }[location.pathname.replace(/\/$/, '')];
+  const want = location.hash.slice(1) || byHost || '';
+  if (sectionsAllowed().some(([k]) => k === want)) section = want;
+  else if (want === 'pw' || want === 'auth') setTimeout(() => toast('Passwords were not included when you signed in'), 800);
   watchEnd(KIND);
   setInterval(() => { const e = $('ends'); if (e) e.textContent = endsText(pxSession.until); }, 30000);
   app.innerHTML = '<div class="sign"><span class="spin"></span></div>';

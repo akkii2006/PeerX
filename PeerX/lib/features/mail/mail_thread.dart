@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:math';
 import 'package:enough_mail/enough_mail.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
@@ -367,7 +369,7 @@ class _MailCardState extends State<_MailCard> {
     final header = Padding(
       padding: EdgeInsets.fromLTRB(Space.m, Space.m, Space.xs, widget.open ? Space.xs : Space.m),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        MailAvatar(name: name, addr: mine ? 'me' : m.fromAddr, size: 38),
+        MailAvatar(name: name, addr: m.fromAddr, size: 38),
         const SizedBox(width: Space.m),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -713,47 +715,69 @@ class _MailHtmlState extends State<MailHtml> {
         duration: const Duration(milliseconds: 150),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(widget.dark ? 0 : 12),
-          child: SizedBox(height: _height, child: WebViewWidget(controller: _web)),
+          child: SizedBox(
+            height: _height,
+            // Long-press goes to the email itself, so its text can be selected.
+            child: WebViewWidget(controller: _web, gestureRecognizers: {Factory<LongPressGestureRecognizer>(() => LongPressGestureRecognizer())}),
+          ),
         ),
       );
 }
 
 /// Plain text where links can be tapped (after showing where they go).
-class _TextWithLinks extends StatelessWidget {
+class _TextWithLinks extends StatefulWidget {
   final String text;
   final Color color;
   const _TextWithLinks({required this.text, required this.color});
+  @override
+  State<_TextWithLinks> createState() => _TextWithLinksState();
+}
+
+/// Plain text you can select (long-press, drag the handles, Copy / Look Up /
+/// Share), where links are part of the text and open with a tap.
+class _TextWithLinksState extends State<_TextWithLinks> {
+  final _taps = <TapGestureRecognizer>[];
+
+  @override
+  void dispose() {
+    for (final t in _taps) {
+      t.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _open(String v) async {
+    if (v.contains('@') && !v.startsWith('http')) {
+      await pushPage(context, MailComposePage(draft: MailDraft(to: [v])), fullscreen: true);
+      return;
+    }
+    final ok = await showConfirm(context, title: 'Open link?', message: v, confirm: 'Open');
+    if (ok) await launchUrl(Uri.parse(v), mode: LaunchMode.externalApplication);
+  }
 
   @override
   Widget build(BuildContext context) {
+    for (final t in _taps) {
+      t.dispose();
+    }
+    _taps.clear();
+    final text = widget.text;
     final re = RegExp(r'(https?://[^\s<>]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})');
-    final style = PxType.body.copyWith(color: color, height: 1.4);
+    final style = PxType.body.copyWith(color: widget.color, height: 1.4);
     final link = context.px.accent;
     final spans = <InlineSpan>[];
     var at = 0;
     for (final m in re.allMatches(text)) {
       if (m.start > at) spans.add(TextSpan(text: text.substring(at, m.start)));
       final v = m[0]!.replaceAll(RegExp(r'[.,;:!?)]+$'), '');
-      spans.add(WidgetSpan(
-        alignment: PlaceholderAlignment.baseline,
-        baseline: TextBaseline.alphabetic,
-        child: GestureDetector(
-          onTap: () async {
-            if (v.contains('@') && !v.startsWith('http')) {
-              await pushPage(context, MailComposePage(draft: MailDraft(to: [v])), fullscreen: true);
-              return;
-            }
-            final ok = await showConfirm(context, title: 'Open link?', message: v, confirm: 'Open');
-            if (ok) await launchUrl(Uri.parse(v), mode: LaunchMode.externalApplication);
-          },
-          child: Text(v, style: style.copyWith(color: link)),
-        ),
-      ));
+      final tap = TapGestureRecognizer()..onTap = () => _open(v);
+      _taps.add(tap);
+      spans.add(TextSpan(text: v, style: TextStyle(color: link), recognizer: tap));
       if (v.length < m[0]!.length) spans.add(TextSpan(text: m[0]!.substring(v.length)));
       at = m.end;
     }
     if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
-    return SelectableText.rich(TextSpan(style: style, children: spans));
+    return SelectableText.rich(TextSpan(style: style, children: spans), contextMenuBuilder: (context, state) => AdaptiveTextSelectionToolbar.editableText(editableTextState: state));
   }
 }
 

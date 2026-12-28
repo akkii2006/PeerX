@@ -81,7 +81,7 @@ async function account(m, id, sid = `sid-${id}-aaaaaaaaaaaa`) {
   return { k, sid, topic: r.body.topic };
 }
 
-test("addresses: 10 mail plus 1 forwarding, names checked, reserved and never reused", async () => {
+test("addresses: as many as you like plus 1 forwarding, names checked, reserved and never reused", async () => {
   const m = await start();
   try {
     const a = await account(m, "PeerX-a");
@@ -93,7 +93,8 @@ test("addresses: 10 mail plus 1 forwarding, names checked, reserved and never re
     assert.equal((await m.call("POST", "/mail/address", "PeerX-a", { name: "akhil", kind: "mail" })).status, 200);
     assert.equal((await m.call("POST", "/mail/address", "PeerX-a", { name: "akhil", kind: "mail" })).status, 409, "taken");
     for (let i = 2; i <= 10; i++) assert.equal((await m.call("POST", "/mail/address", "PeerX-a", { name: `a${i}`, kind: "mail" })).status, 200);
-    assert.equal((await m.call("POST", "/mail/address", "PeerX-a", { name: "a11", kind: "mail" })).status, 403, "10 at most");
+    for (let i = 11; i <= 25; i++) assert.equal((await m.call("POST", "/mail/address", "PeerX-a", { name: `a${i}`, kind: "mail" })).status, 200, "no limit");
+    assert.equal((await m.call("GET", "/mail/me", "PeerX-a")).body.max, 0, "0 means no limit");
     assert.equal((await m.call("POST", "/mail/address", "PeerX-a", { name: "fwd", kind: "forward" })).status, 200, "forwarding is on top of the 10");
     assert.equal((await m.call("POST", "/mail/address", "PeerX-a", { name: "fwd2", kind: "forward" })).status, 403, "only one forwarding address");
     // Deleted: gone for good.
@@ -389,5 +390,33 @@ test("releasing a name on rename or delete lets anyone take it; keeping it is th
     // The admin's own reserved names stay reserved whatever happens.
     await m.call("POST", "/mail/admin/reserved", "PeerX-admin", { reserved: ["boss"] });
     assert.equal((await m.call("POST", "/mail/check", "PeerX-b", { name: "boss" })).body.free, false);
+  } finally { m.done(); }
+});
+
+test("pictures: the owner sets a photo or gradient; PeerX Mail users see it (aliases show their address's); removed means gone", async () => {
+  const m = await start();
+  try {
+    await account(m, "PeerX-a");
+    await account(m, "PeerX-b");
+    await m.call("POST", "/mail/address", "PeerX-a", { name: "akhil", kind: "mail" });
+    await m.call("POST", "/mail/alias", "PeerX-a", { parent: "akhil", name: "shop1" });
+    assert.equal((await m.call("GET", "/mail/picture?addr=akhil@peerx.win", "PeerX-b")).body.k, "none");
+    assert.equal((await m.call("POST", "/mail/picture", "PeerX-b", { name: "akhil", kind: "grad", style: 2, seed: 7 })).status, 404, "only the owner");
+    const r = await m.call("POST", "/mail/picture", "PeerX-a", { name: "akhil", kind: "grad", style: 2, seed: 7 });
+    assert.deepEqual({ k: r.body.addresses[0].pic.k, s: r.body.addresses[0].pic.s }, { k: "grad", s: 2 });
+    const seen = (await m.call("GET", "/mail/picture?addr=Shop1@PeerX.win", "PeerX-b")).body;
+    assert.equal(seen.k, "grad");
+    assert.equal(seen.n, 7);
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
+    assert.equal((await m.call("POST", "/mail/picture", "PeerX-a", { name: "akhil", kind: "photo", data: Buffer.from("not an image").toString("base64") })).status, 400);
+    assert.equal((await m.call("POST", "/mail/picture", "PeerX-a", { name: "akhil", kind: "photo", data: Buffer.alloc(60 * 1024, 0xff).toString("base64") })).status, 400, "too big");
+    await m.call("POST", "/mail/picture", "PeerX-a", { name: "akhil", kind: "photo", data: jpeg.toString("base64") });
+    const p = (await m.call("GET", "/mail/picture?addr=akhil@peerx.win", "PeerX-b")).body;
+    assert.equal(p.k, "photo");
+    assert.equal(p.d, jpeg.toString("base64"));
+    assert.equal((await m.call("GET", "/mail/me", "PeerX-a")).body.addresses[0].pic.d, undefined, "the list stays small");
+    await m.call("POST", "/mail/picture", "PeerX-a", { name: "akhil", kind: "none" });
+    assert.equal((await m.call("GET", "/mail/picture?addr=akhil@peerx.win", "PeerX-b")).body.k, "none");
+    assert.equal((await m.call("GET", "/mail/picture?addr=x@gmail.com", "PeerX-b")).body.k, "none");
   } finally { m.done(); }
 });

@@ -11,25 +11,33 @@
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		1C346D5AE040F1CA8718CFF2 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6A3AC5101E77528F6DE78732 /* Foundation.framework */; };
 		1D91B68C3511D36EDA796AB5 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EFA88DE7C1855EDB5DBB9A63 /* Pods_RunnerTests.framework */; };
+		21017DA1E609367877C5515F /* PeerXShield.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CED273BDB80364D8111B9BBA /* PeerXShield.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		27816FBE1A1B7E0CE18EECA0 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6A3AC5101E77528F6DE78732 /* Foundation.framework */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		347454B811F94554A5ABF27F /* FileProviderExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E5D8EBCBC86EE9901308F6D /* FileProviderExtension.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
+		3FD022FBD472674AA1C75844 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6A3AC5101E77528F6DE78732 /* Foundation.framework */; };
 		4B5C90BAC97048D43F3EEFBC /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D77D8D64ECB4F6B55E73A7F /* NotificationService.swift */; };
 		4E0F36A707F0BEA0761DBE03 /* CloudClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5E7AF92E48B04C45329680 /* CloudClient.swift */; };
 		57F670556ADB9E86FAA10F0F /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6A3AC5101E77528F6DE78732 /* Foundation.framework */; };
 		5F598EEB70D4EF2EB853D7C9 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 8121330547DD18B845817D57 /* GoogleService-Info.plist */; };
+		62CD4BEC47B05161CA6B2CB1 /* PeerXAutoFill.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6BC88728B029F6E39F3D0D62 /* PeerXAutoFill.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		77421D8BBC031DAB48C05DDB /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD93BD0E74C8530BC5BE461 /* ShareViewController.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		8723F1CA420FB15501ED3A12 /* PeerXLiveWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF4D26353D6D3DC979010242 /* PeerXLiveWidget.swift */; };
+		90D949B5CA053119C7064E84 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A4D3632D5F570CF919EE46 /* PacketTunnelProvider.swift */; };
+		A1C3E5F70000000000000004 /* VpnTunnel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C3E5F70000000000000003 /* VpnTunnel.swift */; };
+		A1C3E5F70000000000000002 /* WireGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C3E5F70000000000000001 /* WireGuard.swift */; };
 		93ED3D23AEB63B58381611A0 /* CloudFiles.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 74E49703261B934E3BA8372C /* CloudFiles.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		A0854FCC80C84C8ABC722FA8 /* CredentialProviderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD769CC39AC4C4C9D93DEFB /* CredentialProviderViewController.swift */; };
 		A68BE0245CAD3527C5787584 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6A3AC5101E77528F6DE78732 /* Foundation.framework */; };
 		AD7016C428B338C9703163B2 /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F7510E70E9A5B809D1D4B606 /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		BD0F654F3BC573B466BCAB0D /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6A3AC5101E77528F6DE78732 /* Foundation.framework */; };
 		C36212DD3D32BE5496461A3E /* NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 3C9FC1ACCE7958F5E0243B8B /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		CBAEAE6CCCE251D780513504 /* PeerXLiveShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E8258919B4AB797BAA8DB03 /* PeerXLiveShared.swift */; };
 		D28854DD758D858A4C987ED0 /* PeerXLive.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F73217E851049BBE8A96F330 /* PeerXLive.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -43,6 +51,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
+		};
+		3479E79BA9C0999EC10BFB5B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C1FA0993E3C37C0F6E01B387;
+			remoteInfo = PeerXAutoFill;
 		};
 		60B4CCB70E884B799D82463E /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -65,6 +80,13 @@
 			remoteGlobalIDString = 607090BAEC57134CC2C9C3AD;
 			remoteInfo = PeerXLive;
 		};
+		D9AC246593B768294B93B162 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A5E9094F38C65333B3CA2B7A;
+			remoteInfo = PeerXShield;
+		};
 		EA43F0904D275612E9B0CD9E /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
@@ -85,6 +107,8 @@
 				AD7016C428B338C9703163B2 /* ShareExtension.appex in Embed Foundation Extensions */,
 				D28854DD758D858A4C987ED0 /* PeerXLive.appex in Embed Foundation Extensions */,
 				93ED3D23AEB63B58381611A0 /* CloudFiles.appex in Embed Foundation Extensions */,
+				21017DA1E609367877C5515F /* PeerXShield.appex in Embed Foundation Extensions */,
+				62CD4BEC47B05161CA6B2CB1 /* PeerXAutoFill.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -110,12 +134,15 @@
 		1F24AC9B5DEF541AB7A9D30B /* ShareExtension.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
 		2807AEF24CCC18745BFC289B /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		2996825AD35E330427324D1C /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		2AFFFEBAC382E7E91FE25960 /* PeerXAutoFill.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = PeerXAutoFill.entitlements; sourceTree = "<group>"; };
+		2DD769CC39AC4C4C9D93DEFB /* CredentialProviderViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CredentialProviderViewController.swift; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		391A969E16EF641F2CE8ACBF /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		3C9FC1ACCE7958F5E0243B8B /* NotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		3E6CD7FE45F50C35CE0AA8AD /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
+		4286B6FD395B60A59AE7F5F5 /* Version.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		43EE29ED49E2CDAA8216443F /* NotificationService.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
 		4BE313DF718839CDE18EFCC6 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		4F8C630314CA33374B8B69DE /* Version.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
@@ -125,10 +152,12 @@
 		62F42E1959815291926DA876 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		683E3F3ED7A171C6D1847C81 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		6A3AC5101E77528F6DE78732 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		6BC88728B029F6E39F3D0D62 /* PeerXAutoFill.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PeerXAutoFill.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		6E8258919B4AB797BAA8DB03 /* PeerXLiveShared.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PeerXLiveShared.swift; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		74E49703261B934E3BA8372C /* CloudFiles.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CloudFiles.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		76382E0D6BB597498CE1E97B /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
@@ -141,9 +170,13 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9AD93BD0E74C8530BC5BE461 /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		A40083FE68245585956F22FF /* Version.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		A768304E9BBAAEF3A5858503 /* Version.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		AA5E7AF92E48B04C45329680 /* CloudClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CloudClient.swift; sourceTree = "<group>"; };
+		AFEC982373A0F1CFC587A148 /* PeerXShield.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = PeerXShield.entitlements; sourceTree = "<group>"; };
 		B9C3E891DBD368482B1C1DC4 /* Version.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
+		BCC5F390E0979F1D976A5582 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CED273BDB80364D8111B9BBA /* PeerXShield.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PeerXShield.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D6BFF8D40A055A6A4349097F /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		E9FF04C52F8EDDB30063984C /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		EF4D26353D6D3DC979010242 /* PeerXLiveWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PeerXLiveWidget.swift; sourceTree = "<group>"; };
@@ -151,9 +184,20 @@
 		EFA88DE7C1855EDB5DBB9A63 /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F73217E851049BBE8A96F330 /* PeerXLive.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PeerXLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F7510E70E9A5B809D1D4B606 /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F8A4D3632D5F570CF919EE46 /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
+		A1C3E5F70000000000000003 /* VpnTunnel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VpnTunnel.swift; sourceTree = "<group>"; };
+		A1C3E5F70000000000000001 /* WireGuard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WireGuard.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		1EB9DD3010652B5194BD5D99 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BD0F654F3BC573B466BCAB0D /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		3AB7EA0B77FAE3A89CB1B26C /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -195,6 +239,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C842AB792E4889CC821A06F9 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3FD022FBD472674AA1C75844 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FB625FAE9F97225A854F89B5 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -222,6 +274,18 @@
 			name = iOS;
 			sourceTree = "<group>";
 		};
+		406FA62165AAFB89FBACED92 /* PeerXAutoFill */ = {
+			isa = PBXGroup;
+			children = (
+				2DD769CC39AC4C4C9D93DEFB /* CredentialProviderViewController.swift */,
+				76382E0D6BB597498CE1E97B /* Info.plist */,
+				2AFFFEBAC382E7E91FE25960 /* PeerXAutoFill.entitlements */,
+				A40083FE68245585956F22FF /* Version.xcconfig */,
+			);
+			name = PeerXAutoFill;
+			path = PeerXAutoFill;
+			sourceTree = "<group>";
+		};
 		4C40113476B22049DA1916BF /* CloudFiles */ = {
 			isa = PBXGroup;
 			children = (
@@ -245,6 +309,20 @@
 			);
 			name = ShareExtension;
 			path = ShareExtension;
+			sourceTree = "<group>";
+		};
+		6506FEA5A1422AB9DF6E44E4 /* PeerXShield */ = {
+			isa = PBXGroup;
+			children = (
+				F8A4D3632D5F570CF919EE46 /* PacketTunnelProvider.swift */,
+				A1C3E5F70000000000000003 /* VpnTunnel.swift */,
+				A1C3E5F70000000000000001 /* WireGuard.swift */,
+				BCC5F390E0979F1D976A5582 /* Info.plist */,
+				AFEC982373A0F1CFC587A148 /* PeerXShield.entitlements */,
+				4286B6FD395B60A59AE7F5F5 /* Version.xcconfig */,
+			);
+			name = PeerXShield;
+			path = PeerXShield;
 			sourceTree = "<group>";
 		};
 		91E439B612FFDE0F92168A18 /* Pods */ = {
@@ -286,6 +364,8 @@
 				61A928E217583E8BF216D769 /* ShareExtension */,
 				CA53B96EBF31D4DBD9EC4676 /* PeerXLive */,
 				4C40113476B22049DA1916BF /* CloudFiles */,
+				6506FEA5A1422AB9DF6E44E4 /* PeerXShield */,
+				406FA62165AAFB89FBACED92 /* PeerXAutoFill */,
 			);
 			sourceTree = "<group>";
 		};
@@ -298,6 +378,8 @@
 				F7510E70E9A5B809D1D4B606 /* ShareExtension.appex */,
 				F73217E851049BBE8A96F330 /* PeerXLive.appex */,
 				74E49703261B934E3BA8372C /* CloudFiles.appex */,
+				CED273BDB80364D8111B9BBA /* PeerXShield.appex */,
+				6BC88728B029F6E39F3D0D62 /* PeerXAutoFill.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -448,6 +530,8 @@
 				FD49A3968FEDB96F150098FC /* PBXTargetDependency */,
 				0465F176EE18A9B832E0997B /* PBXTargetDependency */,
 				AA30E1DE0325A8EF67AF3046 /* PBXTargetDependency */,
+				70D38F3D8644E58DF44705A9 /* PBXTargetDependency */,
+				02A931CCE3A4FC19FEF1F543 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -456,6 +540,23 @@
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A5E9094F38C65333B3CA2B7A /* PeerXShield */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8D8A6FFE7DB1A9EE79164205 /* Build configuration list for PBXNativeTarget "PeerXShield" */;
+			buildPhases = (
+				49BD391A54A829928F0A1201 /* Sources */,
+				1EB9DD3010652B5194BD5D99 /* Frameworks */,
+				D6DAB004E48CB380A4699BA4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PeerXShield;
+			productName = PeerXShield;
+			productReference = CED273BDB80364D8111B9BBA /* PeerXShield.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		BD09DE0A688A2F6F62C0027E /* NotificationService */ = {
 			isa = PBXNativeTarget;
@@ -472,6 +573,23 @@
 			name = NotificationService;
 			productName = NotificationService;
 			productReference = 3C9FC1ACCE7958F5E0243B8B /* NotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C1FA0993E3C37C0F6E01B387 /* PeerXAutoFill */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A2E91728FA9B72E4D6985ACC /* Build configuration list for PBXNativeTarget "PeerXAutoFill" */;
+			buildPhases = (
+				0A410F5213CDED16F1A5A600 /* Sources */,
+				C842AB792E4889CC821A06F9 /* Frameworks */,
+				124D1DAC18C897E83BF83FFC /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PeerXAutoFill;
+			productName = PeerXAutoFill;
+			productReference = 6BC88728B029F6E39F3D0D62 /* PeerXAutoFill.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -516,12 +634,21 @@
 				695F3EB06E0052AF0687C1B2 /* ShareExtension */,
 				607090BAEC57134CC2C9C3AD /* PeerXLive */,
 				777DD8FC909808B8E47F42AC /* CloudFiles */,
+				A5E9094F38C65333B3CA2B7A /* PeerXShield */,
+				C1FA0993E3C37C0F6E01B387 /* PeerXAutoFill */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		09C8BC9E590C54CA569A8662 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		124D1DAC18C897E83BF83FFC /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -558,6 +685,13 @@
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				5F598EEB70D4EF2EB853D7C9 /* GoogleService-Info.plist in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D6DAB004E48CB380A4699BA4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -683,6 +817,14 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		0A410F5213CDED16F1A5A600 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A0854FCC80C84C8ABC722FA8 /* CredentialProviderViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		331C807D294A63A400263BE5 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -697,6 +839,16 @@
 			files = (
 				4E0F36A707F0BEA0761DBE03 /* CloudClient.swift in Sources */,
 				347454B811F94554A5ABF27F /* FileProviderExtension.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		49BD391A54A829928F0A1201 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				90D949B5CA053119C7064E84 /* PacketTunnelProvider.swift in Sources */,
+				A1C3E5F70000000000000004 /* VpnTunnel.swift in Sources */,
+				A1C3E5F70000000000000002 /* WireGuard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -739,6 +891,12 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		02A931CCE3A4FC19FEF1F543 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = PeerXAutoFill;
+			target = C1FA0993E3C37C0F6E01B387 /* PeerXAutoFill */;
+			targetProxy = 3479E79BA9C0999EC10BFB5B /* PBXContainerItemProxy */;
+		};
 		0465F176EE18A9B832E0997B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = PeerXLive;
@@ -749,6 +907,12 @@
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
+		};
+		70D38F3D8644E58DF44705A9 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = PeerXShield;
+			target = A5E9094F38C65333B3CA2B7A /* PeerXShield */;
+			targetProxy = D9AC246593B768294B93B162 /* PBXContainerItemProxy */;
 		};
 		71FE1FCB66DFC72AEB2BCD5B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1000,6 +1164,34 @@
 			};
 			name = Profile;
 		};
+		256A3BD17F2D031291B172DB /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A40083FE68245585956F22FF /* Version.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = PeerXAutoFill/PeerXAutoFill.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = F8WG3W8WKS;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PeerXAutoFill/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistyozai.peerx.AutoFill;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 		331C8088294A63A400263BE5 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 51F253857F2688AE3E69BB0D /* Pods-RunnerTests.debug.xcconfig */;
@@ -1049,6 +1241,144 @@
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Runner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Runner";
 			};
 			name = Profile;
+		};
+		4854673BA1EAC3A12488D0B4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4286B6FD395B60A59AE7F5F5 /* Version.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = PeerXShield/PeerXShield.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = F8WG3W8WKS;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PeerXShield/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistyozai.peerx.Shield;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5D0573F68665FF25493C8D9B /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4286B6FD395B60A59AE7F5F5 /* Version.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = PeerXShield/PeerXShield.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = F8WG3W8WKS;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PeerXShield/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistyozai.peerx.Shield;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Profile;
+		};
+		6129C7129E96446439D18A6B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A40083FE68245585956F22FF /* Version.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = PeerXAutoFill/PeerXAutoFill.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = F8WG3W8WKS;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PeerXAutoFill/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistyozai.peerx.AutoFill;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7B6525DFF02BB4D3695EE78A /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A40083FE68245585956F22FF /* Version.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = PeerXAutoFill/PeerXAutoFill.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = F8WG3W8WKS;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PeerXAutoFill/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistyozai.peerx.AutoFill;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Profile;
+		};
+		8D78238A6E059D61A364B7F4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4286B6FD395B60A59AE7F5F5 /* Version.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = PeerXShield/PeerXShield.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = F8WG3W8WKS;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PeerXShield/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistyozai.peerx.Shield;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
 		};
 		97C147031CF9000F007C117D /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -1439,6 +1769,16 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		8D8A6FFE7DB1A9EE79164205 /* Build configuration list for PBXNativeTarget "PeerXShield" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8D78238A6E059D61A364B7F4 /* Release */,
+				4854673BA1EAC3A12488D0B4 /* Debug */,
+				5D0573F68665FF25493C8D9B /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		95386C690B884F249315B868 /* Build configuration list for PBXNativeTarget "PeerXLive" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -1465,6 +1805,16 @@
 				97C147061CF9000F007C117D /* Debug */,
 				97C147071CF9000F007C117D /* Release */,
 				249021D4217E4FDB00AE95B9 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A2E91728FA9B72E4D6985ACC /* Build configuration list for PBXNativeTarget "PeerXAutoFill" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				256A3BD17F2D031291B172DB /* Release */,
+				6129C7129E96446439D18A6B /* Debug */,
+				7B6525DFF02BB4D3695EE78A /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

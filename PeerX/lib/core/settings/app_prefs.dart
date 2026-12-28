@@ -82,6 +82,9 @@ class AppPrefs extends ChangeNotifier {
     'cloudBeta': false,
     'cloudTab': false,
     'cloudIcons': false,
+    'cloudSection': 0,
+    'notesGrid': false,
+    'notesTickedDown': false,
     'callVoice': 0,
     // location (You > Privacy > Location)
     'locKeepAlive': true, 'locLiveActivity': true, 'locViewerActivity': true, 'locRefresh': true,
@@ -113,7 +116,7 @@ class AppPrefs extends ChangeNotifier {
     'reactionSize': 15.0, 'showReactionCount': true, 'timeSize': 11.0, 'tickSize': 13.0,
     'linkCards': true, 'quoteLines': 2, 'highlightStrength': 0.16, 'jumpButton': true,
     'unreadDivider': true, 'swipeDistance': 64.0, 'swipeHaptic': true, 'menuReactions': true,
-    'menuBlur': 16.0, 'menuDim': 0.25, 'showEditedLabel': true, 'showMarkIcons': true,
+    'menuBlur': 14.0, 'menuDim': 0.25, 'showEditedLabel': true, 'showMarkIcons': true,
     // message box
     'plusButton': true, 'composerOutlined': true, 'composerTextSize': 17.0, 'composerTopBorder': true,
     // calls and info (more)
@@ -245,6 +248,12 @@ class AppPrefs extends ChangeNotifier {
     Haptics.enabled = haptics;
     Haptics.level = i('hapticLevel');
     timeDilation = 1 / d('animSpeed').clamp(0.4, 2.5);
+    try { applyOrientation(); } catch (_) {} // no binding yet in some tests
+  }
+
+  /// Upright only, or every way if "Allow rotating the screen" is on.
+  void applyOrientation() {
+    SystemChrome.setPreferredOrientations(b('rotate') ? DeviceOrientation.values : [DeviceOrientation.portraitUp]).catchError((_) {});
   }
 
   void _save() {
@@ -274,7 +283,7 @@ class AppPrefs extends ChangeNotifier {
     Haptics.enabled = haptics;
     Haptics.level = i('hapticLevel');
     timeDilation = 1 / d('animSpeed').clamp(0.4, 2.5);
-    SystemChrome.setPreferredOrientations(b('rotate') ? DeviceOrientation.values : [DeviceOrientation.portraitUp]);
+    applyOrientation();
     _save();
   }
 

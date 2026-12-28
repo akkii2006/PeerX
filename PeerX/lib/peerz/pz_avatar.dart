@@ -1661,7 +1661,7 @@ class _AvatarEditorBodyState extends State<AvatarEditorBody> {
     final g = _groups[_group];
     final choices = <Widget>[
       for (final part in g.$2) ...[
-        Padding(padding: const EdgeInsets.only(bottom: 8, top: 4), child: Text(part.$1.toUpperCase(), style: TextStyle(color: kFg70, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1))),
+        Padding(padding: const EdgeInsets.only(bottom: 8, top: 4), child: Text(part.$1, style: TextStyle(color: kFg70, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1))),
         Wrap(spacing: 10, runSpacing: 10, children: [
           for (var i = 0; i < AvatarCfg.counts[part.$2]; i++) _option(part.$2, i),
         ]),

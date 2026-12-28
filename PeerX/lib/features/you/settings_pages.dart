@@ -8,6 +8,7 @@ import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter/material.dart';
+import 'bottom_bar_page.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
@@ -488,6 +489,13 @@ class ExtraPage extends StatelessWidget {
         );
     return _SettingsScaffold(title: 'Extra', children: [
       PxSection(children: [
+        PxRow(
+          key: const ValueKey('extra-bottom-bar'),
+          leading: PxRowIcon(CupertinoIcons.square_grid_2x2_fill, const Color(0xFF0A84FF)),
+          title: 'Bottom bar',
+          chevron: true,
+          onTap: () => pushPage(context, const BottomBarPage()),
+        ),
         item(CupertinoIcons.slider_horizontal_3, const Color(0xFF5E5CE6), 'General', (k) => [
           k.label('Time'),
           k.seg<int>(k.p.clockMode, const {0: Text('Phone'), 1: Text('12-hour'), 2: Text('24-hour')}, (v) => k.p.update(() => k.p.clockMode = v)),

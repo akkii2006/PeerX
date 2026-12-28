@@ -48,7 +48,7 @@ void main() {
     expect(m.read, isFalse);
     expect(m.text, contains('akhil@peerx.win'));
     expect(m.text, contains('private key'));
-    expect(m.text, contains('up to 10 addresses'));
+    expect(m.text, contains('as many addresses and aliases as you like'));
     expect(m.text, contains('end-to-end encrypted'));
     expect(m.text, contains('spam'));
     expect(m.text.toLowerCase(), isNot(contains('gmail')));

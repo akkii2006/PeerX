@@ -20,10 +20,10 @@ void main() {
   });
 
   testWidgets('how long: six choices, a day to start with, a note only for Forever', (t) async {
-    (String, Duration?)? picked;
+    (String, Duration?, bool)? picked;
     await t.pumpWidget(MaterialApp(
       theme: buildPxTheme(Brightness.light, Colors.blue),
-      home: Builder(builder: (context) => TextButton(onPressed: () async => picked = await showModalBottomSheet<(String, Duration?)>(context: context, isScrollControlled: true, builder: (_) => const WebApproveSheet(mail: true)), child: const Text('go'))),
+      home: Builder(builder: (context) => TextButton(onPressed: () async => picked = await showModalBottomSheet<(String, Duration?, bool)>(context: context, isScrollControlled: true, builder: (_) => const WebApproveSheet(mail: true)), child: const Text('go'))),
     ));
     await t.tap(find.text('go'));
     await t.pumpAndSettle();

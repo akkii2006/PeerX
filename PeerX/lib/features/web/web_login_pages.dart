@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../core/cloud/cloud_api.dart';
 import '../../core/cloud/cloud_store.dart';
 import '../../core/mail/mail_service.dart';
 import '../../core/web/web_login.dart';
@@ -33,6 +35,31 @@ Future<void> scanWebLogin(BuildContext context) async {
   await approveWebLogin(context, link);
 }
 
+/// A code copied from the computer's screen (instead of scanning).
+Future<void> pasteWebCode(BuildContext context) async {
+  var raw = (await Clipboard.getData('text/plain'))?.text?.trim() ?? '';
+  if (!raw.toUpperCase().startsWith('PX-')) {
+    if (!context.mounted) return;
+    raw = (await showTextInput(context, title: 'Code', placeholder: 'PX-…', confirm: 'Next', maxLength: 80))?.trim() ?? '';
+  }
+  if (raw.isEmpty || !context.mounted) return;
+  try {
+    final link = await webLinkFromCode(raw, (pid) => CloudStore.instance.api.mailJson('GET', '/web/pub/$pid'));
+    if (!context.mounted) return;
+    if (link == null) {
+      showToast(context, "That isn't a PeerX code");
+      return;
+    }
+    await approveWebLogin(context, link);
+  } on FormatException catch (e) {
+    if (context.mounted) showToast(context, e.message);
+  } on CloudError catch (e) {
+    if (context.mounted) showToast(context, e.message);
+  } catch (_) {
+    if (context.mounted) showToast(context, "Can't reach PeerX Cloud");
+  }
+}
+
 /// "Sign in on a computer?" with how long. Also from the PeerX scanner.
 Future<void> approveWebLogin(BuildContext context, WebLink link) async {
   if (!CloudStore.instance.loggedIn) {
@@ -56,14 +83,27 @@ Future<void> approveWebLogin(BuildContext context, WebLink link) async {
       }
     }
   }
-  final keep = await showModalBottomSheet<(String, Duration?)>(
+  if (link.all) {
+    // Every site: Mail comes along only if it's kept in PeerX Cloud.
+    final s = MailService.instance;
+    if (s.setUp && s.mode != 'cloud') {
+      final ok = await showConfirm(context, title: 'Mail on the computer too?', message: 'Mail on a computer needs your mail in PeerX Cloud.', confirm: 'Keep in Cloud', cancel: 'Not now');
+      if (!context.mounted) return;
+      if (ok) {
+        final err = await s.setMode(true);
+        if (!context.mounted) return;
+        if (err != null) showToast(context, err);
+      }
+    }
+  }
+  final keep = await showModalBottomSheet<(String, Duration?, bool)>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    builder: (_) => WebApproveSheet(mail: link.mail),
+    builder: (_) => WebApproveSheet(mail: link.mail, all: link.all),
   );
   if (keep == null || !context.mounted) return;
-  final err = await WebLogin.approve(link, keep.$2);
+  final err = await WebLogin.approve(link, keep.$2, passwords: keep.$3);
   if (!context.mounted) return;
   if (err != null) {
     Haptics.warning();
@@ -76,13 +116,15 @@ Future<void> approveWebLogin(BuildContext context, WebLink link) async {
 
 class WebApproveSheet extends StatefulWidget {
   final bool mail;
-  const WebApproveSheet({required this.mail});
+  final bool all;
+  const WebApproveSheet({required this.mail, this.all = false});
   @override
   State<WebApproveSheet> createState() => _WebApproveSheetState();
 }
 
 class _WebApproveSheetState extends State<WebApproveSheet> {
   int _pick = 2; // 1 day
+  bool _passwords = false;
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +143,7 @@ class _WebApproveSheetState extends State<WebApproveSheet> {
           child: Icon(widget.mail ? CupertinoIcons.envelope_fill : CupertinoIcons.cloud_fill, color: Colors.white, size: 32),
         ),
         const SizedBox(height: Space.m),
-        Text('Sign in to ${widget.mail ? 'PeerX Mail' : 'PeerX Cloud'}\non a computer?', textAlign: TextAlign.center, style: PxType.title3.copyWith(color: c.label, fontWeight: FontWeight.w700)),
+        Text('Sign in to ${widget.all ? 'PeerX' : widget.mail ? 'PeerX Mail' : 'PeerX Cloud'}\non a computer?', textAlign: TextAlign.center, style: PxType.title3.copyWith(color: c.label, fontWeight: FontWeight.w700)),
         const SizedBox(height: Space.xl),
         Align(alignment: Alignment.centerLeft, child: Text('Stay signed in for', style: PxType.footnote.copyWith(color: c.secondaryLabel))),
         const SizedBox(height: Space.s),
@@ -129,8 +171,19 @@ class _WebApproveSheetState extends State<WebApproveSheet> {
               ? Padding(padding: const EdgeInsets.only(top: Space.s), child: Text('Only on your own computer', style: PxType.footnote.copyWith(color: c.warning)))
               : const SizedBox(width: double.infinity),
         ),
+        if (!widget.mail) ...[
+          const SizedBox(height: Space.l),
+          Container(
+            decoration: BoxDecoration(color: c.cell, borderRadius: BorderRadius.circular(12)),
+            padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: 4),
+            child: Row(children: [
+              Expanded(child: Text('Include passwords', style: PxType.body.copyWith(color: c.label))),
+              CupertinoSwitch(key: const ValueKey('web-passwords'), value: _passwords, onChanged: (v) => setState(() => _passwords = v)),
+            ]),
+          ),
+        ],
         const SizedBox(height: Space.xl),
-        PxButton('Sign in', key: const ValueKey('web-approve'), onPressed: () => Navigator.pop(context, _keeps[_pick])),
+        PxButton('Sign in', key: const ValueKey('web-approve'), onPressed: () => Navigator.pop(context, (_keeps[_pick].$1, _keeps[_pick].$2, _passwords))),
         const SizedBox(height: Space.s),
         PxButton('Cancel', style: PxButtonStyle.plain, onPressed: () => Navigator.pop(context)),
       ]),
@@ -210,9 +263,19 @@ class _WebSessionsPageState extends State<WebSessionsPage> {
             await _load();
           },
         ),
+        PxRow(
+          key: const ValueKey('web-paste'),
+          leading: PxRowIcon(CupertinoIcons.doc_on_clipboard, c.accent),
+          title: 'Paste code',
+          accentTitle: true,
+          onTap: () async {
+            await pasteWebCode(context);
+            await _load();
+          },
+        ),
       ]),
       PxSection(
-        header: 'Open cloud.peerx.win or mail.peerx.win on your computer',
+        header: 'Open peerx.win on your computer',
         children: [
           if (list == null && _err.isEmpty) const PxRow(title: '', trailing: CupertinoActivityIndicator()),
           if (_err.isNotEmpty) PxRow(title: _err),
@@ -222,7 +285,7 @@ class _WebSessionsPageState extends State<WebSessionsPage> {
               key: ValueKey('web-session-${s.id}'),
               leading: PxRowIcon(s.kind == 'm' ? CupertinoIcons.envelope_fill : CupertinoIcons.cloud_fill, s.kind == 'm' ? const Color(0xFF0A84FF) : const Color(0xFF5E5CE6)),
               title: s.label.isEmpty ? 'Computer' : s.label,
-              subtitle: '${s.kind == 'm' ? 'Mail' : 'Cloud'} · ${_ends(s)}',
+              subtitle: '${s.kind == 'm' ? 'Mail' : s.kind == 'a' ? 'Every site' : 'Cloud'} · ${_ends(s)}',
               trailing: Text('Sign out', style: PxType.subhead.copyWith(color: c.destructive)),
               onTap: () => _signOut(s),
             ),

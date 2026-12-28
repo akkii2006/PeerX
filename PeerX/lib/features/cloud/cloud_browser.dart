@@ -23,12 +23,12 @@ import '../../core/wallet/wallet_auth.dart';
 import '../../design/haptics.dart';
 import '../../design/tokens.dart';
 import '../../design/widgets/controls.dart';
+import '../../design/widgets/drag_select.dart';
 import '../../design/widgets/lists.dart';
 import '../../design/widgets/nav.dart';
 import '../../design/widgets/overlays.dart';
 import '../../design/widgets/page.dart';
 import '../../core/cloud/cloud_shares.dart';
-import 'cloud_admin.dart';
 import 'shared_folder_page.dart';
 import 'short_links_page.dart';
 
@@ -58,7 +58,9 @@ enum _Show { all, media, files }
 /// The files in one folder ('' is the top).
 class CloudBrowser extends StatefulWidget {
   final String folder;
-  const CloudBrowser({super.key, required this.folder});
+  /// At the top of the list (the Files · Notes · Calendar · Passwords switch).
+  final Widget? header;
+  const CloudBrowser({super.key, required this.folder, this.header});
   @override
   State<CloudBrowser> createState() => _CloudBrowserState();
 }
@@ -67,6 +69,15 @@ class _CloudBrowserState extends State<CloudBrowser> {
   final store = CloudStore.instance;
   _Show _show = _Show.all;
   final _picked = <String>{};
+  // Hold a file and drag (list view): everything passed is picked.
+  final _scroll = ScrollController();
+  final _dsKeys = DragSelectKeys();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -255,6 +266,8 @@ class _CloudBrowserState extends State<CloudBrowser> {
         final folders = list.where((i) => i.isFolder).toList();
         final media = list.where((i) => i.isMedia).toList();
         final files = list.where((i) => !i.isFolder && !i.isMedia).toList();
+        final order = [for (final i in [...folders, ...media, ...files]) i.id];
+        _dsKeys.keepOnly(order);
         final picking = _picked.isNotEmpty;
         final ups = store.uploads.where((u) => !u.hidden && (u.folder == widget.folder || widget.folder.isEmpty)).toList();
         return Scaffold(
@@ -281,10 +294,23 @@ class _CloudBrowserState extends State<CloudBrowser> {
           ),
           body: RefreshIndicator(
             onRefresh: store.refresh,
-            child: ListView(
+            child: DragSelect(
+             keys: _dsKeys,
+             order: order,
+             picked: _picked,
+             scroll: _scroll,
+             bottomInset: 90,
+             enabled: !_icons,
+             onChanged: (v) => setState(() => _picked
+               ..clear()
+               ..addAll(v)),
+             child: ListView(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
               // The list starts below the top bar already: just a small gap.
               padding: const EdgeInsets.only(top: Space.m, bottom: 120),
               children: [
+                if (widget.header != null) widget.header!,
                 if (widget.folder.isEmpty) ...[
                   _StorageBar(used: store.used, quota: store.quota),
                 ],
@@ -322,6 +348,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
                   PxSection(children: [
                     for (final f in folders)
                       _Selectable(
+                        key: _dsKeys.of(f.id),
                         picking: picking,
                         picked: _picked.contains(f.id),
                         child: PxRow(
@@ -331,7 +358,6 @@ class _CloudBrowserState extends State<CloudBrowser> {
                           chevron: !picking,
                           onTap: () => picking ? _toggle(f) : _openFolder(f),
                         ),
-                        onLongPress: () => _toggle(f),
                       ),
                   ]),
                 if (!_icons && media.isNotEmpty)
@@ -343,16 +369,16 @@ class _CloudBrowserState extends State<CloudBrowser> {
                       crossAxisSpacing: 3,
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
-                      children: [for (final m in media) _Tile(item: m, picked: _picked.contains(m.id), onTap: () => picking ? _toggle(m) : pushPage(context, CloudFilePage(item: m)), onLongPress: () => _toggle(m))],
+                      children: [for (final m in media) _Tile(key: _dsKeys.of(m.id), item: m, picked: _picked.contains(m.id), onTap: () => picking ? _toggle(m) : pushPage(context, CloudFilePage(item: m)))],
                     ),
                   ),
                 if (!_icons && files.isNotEmpty)
                   PxSection(children: [
                     for (final f in files)
                       _Selectable(
+                        key: _dsKeys.of(f.id),
                         picking: picking,
                         picked: _picked.contains(f.id),
-                        onLongPress: () => _toggle(f),
                         child: PxRow(
                           leading: cloudThumb(f.meta.preview, _iconFor(f.meta.mime)),
                           title: f.name,
@@ -362,6 +388,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
                       ),
                   ]),
               ],
+            ),
             ),
           ),
           bottomNavigationBar: picking
@@ -418,13 +445,11 @@ class _StorageBar extends StatelessWidget {
 class _Selectable extends StatelessWidget {
   final bool picked, picking;
   final Widget child;
-  final VoidCallback onLongPress;
-  const _Selectable({required this.picked, required this.child, required this.onLongPress, this.picking = false});
+  const _Selectable({super.key, required this.picked, required this.child, this.picking = false});
   @override
   Widget build(BuildContext context) {
     final c = context.px;
-    return GestureDetector(
-      onLongPress: onLongPress,
+    return Container(
       child: !picking
           ? child
           : Row(children: [
@@ -479,15 +504,14 @@ class _IconTile extends StatelessWidget {
 class _Tile extends StatelessWidget {
   final CloudItem item;
   final bool picked;
-  final VoidCallback onTap, onLongPress;
-  const _Tile({required this.item, required this.picked, required this.onTap, required this.onLongPress});
+  final VoidCallback onTap;
+  const _Tile({super.key, required this.item, required this.picked, required this.onTap});
   @override
   Widget build(BuildContext context) {
     final c = context.px;
     final p = item.meta.preview;
     return GestureDetector(
       onTap: onTap,
-      onLongPress: onLongPress,
       child: Stack(fit: StackFit.expand, children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(6),
@@ -985,8 +1009,6 @@ class CloudAccountPage extends StatelessWidget {
           PxRow(key: const ValueKey('cloud-computers'), leading: PxRowIcon(CupertinoIcons.desktopcomputer, const Color(0xFF5E5CE6)), title: 'Sign in on a computer', chevron: true, onTap: () => pushPage(context, const WebSessionsPage())),
           PxRow(leading: PxRowIcon(CupertinoIcons.link, const Color(0xFF30D158)), title: 'Shared links', chevron: true, onTap: () => pushPage(context, const CloudLinksPage())),
           PxRow(key: const ValueKey('cloud-shorts'), leading: PxRowIcon(CupertinoIcons.scissors, const Color(0xFFFF5C9A)), title: 'Short links', chevron: true, onTap: () => pushPage(context, const ShortLinksPage())),
-          if (store.admin)
-            PxRow(key: const ValueKey('cloud-invites'), leading: PxRowIcon(CupertinoIcons.person_badge_plus, const Color(0xFF0A84FF)), title: 'Invites', chevron: true, onTap: () => pushPage(context, const CloudInvitesPage())),
         ]),
         PxSection(children: [
           PxRow(title: 'Log out on this phone', destructive: true, onTap: () => _logout(context)),

@@ -176,6 +176,6 @@ class InsightHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(Space.page + Space.xs, Space.s, Space.page, Space.s),
-        child: Text(text.toUpperCase(), style: PxType.footnote.copyWith(color: context.px.secondaryLabel)),
+        child: Text(text, style: PxType.footnote.copyWith(color: context.px.secondaryLabel)),
       );
 }

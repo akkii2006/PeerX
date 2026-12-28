@@ -15,6 +15,7 @@ function pxUnB64(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/').replac
 function pxB64u(u) { return pxB64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function pxCat() { let n = 0; for (const a of arguments) n += a.length; const out = new Uint8Array(n); let o = 0; for (const a of arguments) { out.set(a, o); o += a.length; } return out; }
 function pxRand(n) { return crypto.getRandomValues(new Uint8Array(n)); }
+function pxB32(u) { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let buf = 0, bits = 0, s = ''; for (const b of u) { buf = (buf << 8) | b; bits += 8; while (bits >= 5) { bits -= 5; s += A[(buf >> bits) & 31]; } buf &= (1 << bits) - 1; } if (bits) s += A[(buf << (5 - bits)) & 31]; return s; }
 function pxHex(u) { return Array.from(u, (b) => b.toString(16).padStart(2, '0')).join(''); }
 async function pxSha256Hex(u) { return pxHex(new Uint8Array(await crypto.subtle.digest('SHA-256', u))); }
 function pxFrame(head, body) { const h = pxEnc.encode(JSON.stringify(head)); const n = new Uint8Array(4); new DataView(n.buffer).setUint32(0, h.length); return pxCat(n, h, body || new Uint8Array(0)); }
@@ -68,17 +69,46 @@ async function pxGet(k) { const db = await pxIdb(); return new Promise((ok) => {
 async function pxPut(k, v) { const db = await pxIdb(); return new Promise((ok) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => ok(); t.onerror = () => ok(); }); }
 async function pxDel(k) { const db = await pxIdb(); return new Promise((ok) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => ok(); t.onerror = () => ok(); }); }
 
-/** Opens the phone's box and keeps what's in it. Keys stay non-exportable. */
-async function pxTakeBox(kind, priv, myPubRaw, sid, boxB64) {
-  const j = JSON.parse(pxDec.decode(await pxOpenBox(priv, myPubRaw, pxUnB64(boxB64), 'peerx-mail')));
+/** A session from what the phone's box held. Keys stay non-exportable here. */
+async function pxSessionFrom(kind, sid, j) {
   const s = {
     kind, sid, id: j.id, until: j.until || 0,
     sk: await pxAesKey(pxUnB64(j.sk)), fk: await pxAesKey(pxUnB64(j.fk)),
-    names: j.names || {}, sigs: j.sigs || {}, from: j.from || '', loadImages: j.img !== false,
+    names: j.names || {}, sigs: j.sigs || {}, from: j.from || '', loadImages: j.img !== false, dn: typeof j.dn === 'string' ? j.dn.slice(0, 60) : '',
   };
   if (j.mk) { s.mk = await pxX25519Private(pxUnB64(j.mk)); s.mp = j.mp; }
+  // Cloud records: a key each for notes, calendar, and (only if allowed) passwords and codes.
+  s.rk = {};
+  for (const k of Object.keys(j.rk || {})) s.rk[k] = await pxAesKey(pxUnB64(j.rk[k]));
   return s;
 }
+async function pxOpenBoxJson(priv, myPubRaw, boxB64) { return JSON.parse(pxDec.decode(await pxOpenBox(priv, myPubRaw, pxUnB64(boxB64), 'peerx-mail'))); }
+/** Opens the phone's box and keeps what's in it. */
+async function pxTakeBox(kind, priv, myPubRaw, sid, boxB64) { return pxSessionFrom(kind, sid, await pxOpenBoxJson(priv, myPubRaw, boxB64)); }
+
+// ── One sign-in for every PeerX site ────────────────────────────────────────
+// Cloud, Mail, Notes, Calendar and Passwords all live on peerx.win, so they
+// share this browser's storage: one sign-in, kept on this computer only.
+// Under a day it ends when the browser closes (a cookie that lives as long
+// as the browser does). A day or more it stays until its time.
+function pxAliveOk(v) { return !!v && !!v.alive && typeof document !== 'undefined' && document.cookie.split('; ').includes('pxalive=' + v.alive); }
+async function pxShared(k) {
+  const v = await pxGet('shared-' + k);
+  if (k === 'session' && v && v.short && !pxAliveOk(v)) { await pxDel('shared-' + k); return null; }
+  return v === undefined ? null : v;
+}
+async function pxSharedPut(k, v) {
+  if (k === 'session' && v) {
+    if (v.short) {
+      v.alive = pxB64u(pxRand(16));
+      document.cookie = 'pxalive=' + v.alive + '; Path=/; SameSite=Strict' + (location.protocol === 'https:' ? '; Secure' : '');
+    } else {
+      try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (x) {}
+    }
+  }
+  await pxPut('shared-' + k, v);
+}
+async function pxSharedDel(k) { await pxDel('shared-' + k); }
 
 // ── The encrypted channel to the Pi ─────────────────────────────────────────
 let pxSession = null;
@@ -472,6 +502,10 @@ input,textarea{font:inherit;color:inherit}
 .sign h1{font-size:30px;margin:0 0 10px;letter-spacing:-.4px}
 .sign ol{margin:18px 0 0;padding-left:20px;color:var(--label2);line-height:2}
 .sign ol b{color:var(--label)}
+.qcol{display:flex;flex-direction:column;align-items:center;gap:12px}
+.scode{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:260px}
+.scode code{font:600 13px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.5px;text-align:center;word-break:break-all;color:var(--label2);user-select:all}
+@media (max-width:760px){.sign{padding:calc(env(safe-area-inset-top) + 20px) 20px 30px;align-items:flex-start}.sign .card{flex-direction:column;gap:22px;text-align:left}.qr{width:200px;height:200px}.sign h1{font-size:24px}}
 .qr{width:248px;height:248px;border-radius:20px;background:#fff;padding:10px;box-shadow:var(--shadow);position:relative;flex:none}
 .qr svg{width:100%;height:100%;display:block}
 .qr .over{position:absolute;inset:0;border-radius:20px;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;color:#000;font-weight:600;text-align:center;padding:20px}
@@ -530,14 +564,19 @@ function endsText(until) {
 
 /** Shows the QR until the phone says yes; then resolves with the session. */
 async function signIn(kind, root, title, steps) {
+  kind = 'a'; // one sign-in, every site
   root.innerHTML = '';
   const qr = h('div', { class: 'qr', id: 'qr' }, h('div', { class: 'over' }, h('span', { class: 'spin' })));
+  const codeBox = h('div', { class: 'scode' });
+  const phone = /iPhone|iPad|Android/i.test(navigator.userAgent) || matchMedia('(max-width: 760px)').matches;
+  const open = h('a', { class: 'btn blue', style: 'height:44px;padding:0 22px;font-size:16px;text-decoration:none' + (phone ? '' : ';display:none'), text: 'Open PeerX' });
   root.append(h('div', { class: 'sign' }, h('div', { class: 'card' }, [
-    qr,
+    h('div', { class: 'qcol' }, [qr, codeBox]),
     h('div', {}, [
-      h('div', { class: 'brand' }, [h('i', { text: kind === 'm' ? '✉' : '☁' }), title]),
+      h('div', { class: 'brand' }, [h('i', { text: title === 'PeerX Mail' ? '✉' : '☁' }), title]),
       h('h1', { text: 'Sign in with your phone' }),
       h('ol', { html: steps }),
+      h('div', { style: 'margin-top:18px' }, open),
     ]),
   ])));
   for (;;) {
@@ -555,7 +594,15 @@ async function signIn(kind, root, title, steps) {
       await new Promise((ok) => setTimeout(ok, 4000));
       continue;
     }
-    qr.innerHTML = pxQrSvg('pxweb:1:' + kind + ':' + start.pid + ':' + pxB64u(pub));
+    const qrText = 'pxweb:1:' + kind + ':' + start.pid + ':' + pxB64u(pub);
+    qr.innerHTML = pxQrSvg(qrText);
+    // The same, as a code to copy into the app: the pairing id and a
+    // fingerprint of this browser's key (the app checks the key against it).
+    const fp = new Uint8Array(await crypto.subtle.digest('SHA-256', pub)).subarray(0, 10);
+    const code = 'PX-' + (kind === 'm' ? 'M' : kind === 'a' ? 'A' : 'C') + pxB32(pxCat(pxUnB64(start.pid), fp)).match(/.{1,4}/g).join('-');
+    codeBox.innerHTML = '';
+    codeBox.append(h('code', { text: code }), h('button', { class: 'btn', text: 'Copy', onclick: () => { navigator.clipboard.writeText(code).then(() => toast('Copied')); } }));
+    open.href = 'peerx://web?c=' + encodeURIComponent(qrText);
     const until = Date.now() + start.ttl - 5000;
     while (Date.now() < until) {
       let w;
@@ -564,8 +611,11 @@ async function signIn(kind, root, title, steps) {
       if (w.sid && w.box) {
         qr.innerHTML = '<div class="over"><span class="spin"></span></div>';
         try {
-          const s = await pxTakeBox(kind, pair.privateKey, pub, w.sid, w.box);
-          await pxPut('session-' + kind, s);
+          const j = await pxOpenBoxJson(pair.privateKey, pub, w.box);
+          const s = await pxSessionFrom(kind, w.sid, j);
+          // Under a day: ends when the browser closes. A day or more: kept.
+          const short = !!j.until && j.until - Date.now() < 86400000;
+          await pxSharedPut('session', { kind, sid: w.sid, j, short });
           return s;
         } catch (e) { break; }
       }
@@ -573,14 +623,21 @@ async function signIn(kind, root, title, steps) {
   }
 }
 async function loadSession(kind) {
-  const s = await pxGet('session-' + kind);
-  if (!s || !s.sid) return null;
-  if (s.until && s.until < Date.now()) { await pxDel('session-' + kind); return null; }
-  return s;
+  // The sign-in shared by every site first.
+  const x = await pxShared('session');
+  if (x && x.sid && x.j) {
+    if (x.j.until && x.j.until < Date.now()) await pxSharedDel('session');
+    else { try { return await pxSessionFrom(x.kind, x.sid, x.j); } catch (e) {} }
+  }
+  // One from before (this site only): signed in again once, for every site.
+  if (await pxGet('session-' + kind)) { await pxDel('session-' + kind); await pxDel('cache-' + kind); }
+  return null;
 }
 async function signOut(kind, tell) {
   try { if (tell && pxSession) await pxJson('POST', '/web/bye', {}); } catch (e) {}
+  const shared = pxSession && pxSession.kind === 'a';
   pxSession = null;
+  if (shared) await pxSharedDel('session');
   await pxDel('session-' + kind);
   await pxDel('cache-' + kind);
   location.reload();
@@ -590,6 +647,8 @@ function watchEnd(kind) {
   setInterval(() => { if (pxSession && pxSession.until && pxSession.until < Date.now()) signOut(kind, false); }, 15000);
 }
 const ICONS = {
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>',
+  people: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A4.5 4.5 0 0 1 21 18.5"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>',
   folderPlus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg>',
   grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
@@ -613,13 +672,16 @@ const ICONS = {
   lock: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>',
   spam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9.5 9.5 5 5M14.5 9.5l-5 5"/></svg>',
   sent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>',
+  pulse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
   refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4"/></svg>',
 };
 `;
 
 /** Sends one of these pages: scripts only with this page's nonce. */
-export function webPageHtml(title: string, css: string, script: string, nonce: string, imgSrc = "blob: data:"): { html: string; csp: string } {
+export function webPageHtml(title: string, css: string, script: string, nonce: string, imgSrc = "blob: data:", vault = "https://peerx.win"): { html: string; csp: string } {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${title}</title><style>${webStyle}${css}</style></head><body><div id="app"></div><script nonce="${nonce}">${webCore}${webSignIn}${script}</script></body></html>`;
-  const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src ${imgSrc}; media-src blob:; font-src data:; frame-src blob: about:; child-src blob: about:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  const csp = `default-src 'none'; script-src 'nonce-${nonce}' 'self'; style-src 'unsafe-inline'; img-src ${imgSrc}; media-src blob:; object-src blob:; font-src data:; frame-src blob: about: ${vault}; child-src blob: about:; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
   return { html, csp };
 }

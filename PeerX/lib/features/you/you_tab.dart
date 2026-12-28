@@ -1,3 +1,7 @@
+import '../../core/shield/shield.dart';
+import '../vpn/vpn_page.dart';
+import '../../app/bar_prefs.dart';
+import '../auth/authenticator_page.dart';
 import 'package:flutter/cupertino.dart';
 import '../../peerz/pz_theme.dart' show PzLogo;
 import 'peerz_settings_entry.dart';
@@ -41,7 +45,7 @@ class YouTab extends StatelessWidget {
     return ColoredBox(
       color: c.groupedBackground,
       child: ListenableBuilder(
-        listenable: AppPrefs.instance,
+        listenable: Listenable.merge([AppPrefs.instance, Shield.instance.shown, BarPrefs.instance]),
         builder: (context, _) => CustomScrollView(
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           slivers: [
@@ -77,6 +81,20 @@ class YouTab extends StatelessWidget {
                     ),
                   ),
                   PxSection(children: [
+                    if (Shield.instance.shown.value && !BarPrefs.instance.vpnTab)
+                      PxRow(
+                        key: const ValueKey('you-vpn'),
+                        leading: Container(
+                          width: 30,
+                          height: 30,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: const Color(0xFF0A84FF), borderRadius: BorderRadius.circular(7)),
+                          child: const Text('VPN', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: -0.2)),
+                        ),
+                        title: 'VPN',
+                        chevron: true,
+                        onTap: () => pushPage(context, const VpnPage()),
+                      ),
                     PxRow(
                       leading: PxRowIcon(CupertinoIcons.star_fill, const Color(0xFFFFCC00)),
                       title: 'Starred messages',
@@ -162,6 +180,13 @@ class YouTab extends StatelessWidget {
                       title: 'Notifications and haptics',
                       chevron: true,
                       onTap: () => pushPage(context, const FeelPage()),
+                    ),
+                    PxRow(
+                      key: const ValueKey('you-authenticator'),
+                      leading: PxRowIcon(CupertinoIcons.lock_shield_fill, const Color(0xFF0A84FF)),
+                      title: 'Authenticator',
+                      chevron: true,
+                      onTap: () => openAuthenticator(context),
                     ),
                     PxRow(
                       leading: PxRowIcon(CupertinoIcons.photo_on_rectangle, const Color(0xFF34C759)),

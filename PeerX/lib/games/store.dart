@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'core.dart';
 import 'quiz.dart' show Quiz;
+import 'poker/poker.dart' show Poker;
 
 /// The invite card in a chat.
 const gameCardPrefix = '\u0013gm:';
@@ -29,7 +30,7 @@ const botGames = {'chess', 'checkers', 'reversi', 'ttt', 'connect4'};
 /// Games one person can play for a best score.
 /// Live games that can be played alone, against bots.
 const soloLive = {'jetpack'};
-const soloGames = {'archery', 'darts', 'hoops', 'country', 'city', 'flag', 'trivia', 'word', 'memory', 'racing', 'carrom', 'pool'};
+const soloGames = {'poker', 'archery', 'darts', 'hoops', 'country', 'city', 'flag', 'trivia', 'word', 'memory', 'racing', 'carrom', 'pool'};
 
 /// Whether a lower record is the better one.
 bool lowerIsBetter(String game) => game == 'word' || game == 'memory' || game == 'racing' || game == 'carrom' || game == 'pool';
@@ -263,6 +264,7 @@ class GameStore extends ChangeNotifier {
     if (m.status == 'lobby' || info?.create == null) return;
     final s = info!.create!(m.players.length, m.seed);
     if (s is Quiz) s.topic = asInt(m.options['tp'], -1);
+    if (s is Poker) s.configure(m.options);
     for (final move in m.log) {
       s.apply(asInt(move['p']), Map<String, dynamic>.from(move['d'] as Map));
     }
@@ -289,12 +291,23 @@ class GameStore extends ChangeNotifier {
         }
       }
     }
+    _compact(m);
     if (s.winners != null) {
       if (m.status != 'done' && m.solo && m.bot == 0) _record(m);
       m.status = 'done';
       m.winners = s.winners;
       m.pending.clear();
     }
+  }
+
+  /// Poker between hands: the table written down whole, its moves let go
+  /// (a long game stays small and quick to open).
+  void _compact(GameMatch m) {
+    final s = m.state;
+    if (s is! Poker || !s.compactable || m.log.length < 30) return;
+    m.log
+      ..clear()
+      ..add({'i': _random(), 'p': -1, 'n': 0, 'd': {'k': 'snap', 'v': s.snapshot()}});
   }
 
   bool _apply(GameState s, Map<String, dynamic> move) {
@@ -452,6 +465,7 @@ class GameStore extends ChangeNotifier {
     m.seenIds.add('${move['i']}');
     m.updated = DateTime.now().millisecondsSinceEpoch;
     _drain(m);
+    _compact(m);
     _changed();
     for (final id in m.players) {
       if (id != me && id != botId) await _send(id, {'m': m.id, 'k': 'mv', 'mv': move});

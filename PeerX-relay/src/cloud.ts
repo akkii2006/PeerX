@@ -49,8 +49,8 @@ const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 /** No "last used" and no invite code: the server doesn't track when people
  *  use their account, or which invite brought them. */
 type Account = {
-  pub: string; quota: number; used: number; at: number;
-  linksOff?: boolean; sharesOff?: boolean; mailOff?: boolean;
+  pub: string; quota: number; used: number;
+  linksOff?: boolean; sharesOff?: boolean; mailOff?: boolean; shieldOff?: boolean;
 };
 /** [share]: in a shared folder; [by]: who added it (an account or member id). */
 type CloudFile = { owner: string; size: number; chunks: number; meta: string; at: number; done: boolean; got: number[]; share?: string; by?: string };
@@ -100,6 +100,8 @@ export type CloudOptions = {
   pushUpdate?: () => number;
   /** Mail counts for an account, for the admin's list (never contents). */
   mailStats?: (id: string) => Record<string, unknown>;
+  /** VPN settings for an account, for the admin's list. */
+  vpnOf?: (id: string) => Record<string, unknown>;
   /** An account was deleted: its Mail goes too. */
   onAccountGone?: (id: string) => void;
 };
@@ -152,6 +154,7 @@ export function createCloud(opts: CloudOptions) {
     for (const a of Object.values(state.accounts) as any[]) {
       if ("lastActive" in a) { delete a.lastActive; gone = true; }
       if ("code" in a) { delete a.code; gone = true; }
+      if ("at" in a) { delete a.at; gone = true; } // when it was made: not kept
     }
     for (const i of Object.values(state.invites) as any[]) {
       if ("usedBy" in i) { if (i.usedBy) i.used = true; delete i.usedBy; gone = true; }
@@ -355,7 +358,7 @@ export function createCloud(opts: CloudOptions) {
     const a = account(id);
     return {
       id, quota: a.quota, used: a.used, admin: id === adminId(),
-      linksOff: !!a.linksOff, mailOff: !!a.mailOff,
+      linksOff: !!a.linksOff, mailOff: !!a.mailOff, shieldOff: !!a.shieldOff,
     };
   }
 
@@ -392,7 +395,7 @@ export function createCloud(opts: CloudOptions) {
       quota = inv.quota;
     }
     const t = now();
-    state.accounts[id] = { pub, quota, used: 0, at: t };
+    state.accounts[id] = { pub, quota, used: 0 };
     if (inv) inv.used = true;
     if (first && !opts.adminId) state.admin = id;
     changed();
@@ -589,16 +592,13 @@ export function createCloud(opts: CloudOptions) {
   function overview(me: string) {
     needAdmin(me);
     const people = Object.entries(state.accounts).map(([id, a]) => ({
-      id, quota: a.quota, used: a.used, at: a.at, linksOff: !!a.linksOff, mailOff: !!a.mailOff, admin: id === adminId(),
-      ...(opts.mailStats?.(id) ?? {}),
-      shares: Object.values(shares()).filter((x) => x.owner === id).length, sharesOff: !!a.sharesOff,
+      id, quota: a.quota, used: a.used, linksOff: !!a.linksOff, mailOff: !!a.mailOff, shieldOff: !!a.shieldOff, admin: id === adminId(),
+      sharesOff: !!a.sharesOff, ...(opts.vpnOf?.(id) ?? {}),
     }));
     const invites = Object.entries(state.invites)
       .filter(([, i]) => !i.cancelled)
       .map(([c, i]) => ({ code: showCode(c), quota: i.quota, at: i.at, expires: i.expires, used: !!i.used, expired: !i.used && i.expires <= now() }));
-    const sharedFolders = Object.keys(shares()).length;
-    const sharedMembers = Object.values(shares()).reduce((n, x) => n + Object.keys(x.members).length, 0);
-    return { driveTotal: driveTotal(), driveFree: driveFree(), capacity: capacity(), given: given(), left: left(), reserve, people, invites, sharedFolders, sharedMembers, ...(opts.extraStats?.() ?? {}) };
+    return { driveTotal: driveTotal(), driveFree: driveFree(), capacity: capacity(), given: given(), left: left(), reserve, people, invites, ...(opts.extraStats?.() ?? {}) };
   }
 
   function makeInvite(me: string, body: any) {
@@ -1052,6 +1052,14 @@ export function createCloud(opts: CloudOptions) {
           changed();
           return reply(200, { ok: true });
         }
+        if (p === "/cloud/admin/shield") {
+          needAdmin(me);
+          const a = has(state.accounts, canonId(str(body.id, 40)));
+          if (!a) throw new Fail(404, "No such account");
+          a.shieldOff = body.off === true;
+          changed();
+          return reply(200, { ok: true });
+        }
         if (p === "/cloud/admin/chatlinks") { needAdmin(me); opts.setChatLinksOff?.(body.off === true); return reply(200, { ok: true }); }
         if (p === "/cloud/shares") return reply(200, newShare(me, body));
         if (parts[1] === "shares" && parts.length === 4) {
@@ -1095,7 +1103,7 @@ export function createCloud(opts: CloudOptions) {
       throw new Fail(404, "Not found");
     };
     run().catch((err) => {
-      if (!(err instanceof Fail)) console.error("Cloud request failed", err);
+      // Nothing is written down about it, not even the error.
       req.resume();
       if (err instanceof Fail) return reply(err.status, { error: err.message });
       reply(500, { error: "The server had a problem" });
@@ -1121,6 +1129,17 @@ export function createCloud(opts: CloudOptions) {
     /** For a computer signed in through the phone: requests run as this account. */
     tokenFor: (id: string) => token(id),
     mailOk(id: string) { load(); const a = has(state.accounts, id); return !!a && !a.mailOff; },
+    shieldOk(id: string) { load(); const a = has(state.accounts, id); return !!a && !a.shieldOff; },
+    exists(id: string) { load(); return !!has(state.accounts, id); },
+    /** For Cloud records: adds (or frees) storage, refusing what won't fit. */
+    charge(id: string, delta: number) {
+      load();
+      const a = has(state.accounts, id);
+      if (!a) throw new Fail(401, "Log in again");
+      if (delta > 0 && a.used + delta > a.quota) throw new Fail(403, "Not enough Cloud Storage left");
+      a.used = Math.max(0, a.used + delta);
+      changed();
+    },
     close() { clearInterval(flushTimer); clearInterval(purgeTimer); flush(); },
   };
 }

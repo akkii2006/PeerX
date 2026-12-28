@@ -1,3 +1,5 @@
+import '../../core/watch/watch.dart';
+import '../watch/watch_page.dart';
 import '../../core/polls/poll.dart';
 import '../../core/polls/polls.dart';
 import 'parts/poll_views.dart';
@@ -32,7 +34,6 @@ import '../../core/location/location_card.dart';
 import '../../core/notes/notes.dart';
 import '../../core/cloud/cloud_invite.dart';
 import '../../core/cloud/cloud_store.dart';
-import '../cloud/cloud_admin.dart';
 import '../cloud/cloud_invite_card.dart';
 import 'video_send_sheet.dart';
 import '../chats/offline_dot.dart';
@@ -241,7 +242,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     }
     _markRead();
     if (widget.focusMessageId != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _goTo(widget.focusMessageId!));
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        // The messages first (from Starred, a reminder): then straight to it.
+        for (var i = 0; i < 40 && mounted && _shown.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        if (mounted) await _goTo(widget.focusMessageId!);
+      });
     }
     if (mounted) setState(() {});
   }
@@ -379,7 +386,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       final ctx = _keys[messageId]?.currentContext;
       if (ctx != null) {
         await Scrollable.ensureVisible(ctx, alignment: 0.5, duration: Motion.normal, curve: Curves.easeOutCubic);
-        _flash(messageId);
+        // Photos, link cards and the like above it can still be settling and
+        // push it away: centre it again once they have.
+        for (var settle = 0; settle < 3 && mounted; settle++) {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+          final again = _keys[messageId]?.currentContext;
+          if (again == null || !again.mounted) break;
+          await Scrollable.ensureVisible(again, alignment: 0.5, duration: const Duration(milliseconds: 120), curve: Curves.easeOut);
+        }
+        if (mounted) _flash(messageId);
         return;
       }
       if (_scroll.hasClients) {
@@ -600,8 +615,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             if (await showCallMeSheet(context) && mounted) _jumpToLatest();
           }),
         ],
-        if (!_isGroup && !_isSelf && CloudStore.instance.admin && AppPrefs.instance.b('cloudBeta'))
-          tile(CupertinoIcons.cloud_fill, 'Cloud invite', const Color(0xFF0A84FF), _cloudInvite),
         tile(CupertinoIcons.smiley_fill, 'Stickers', const Color(0xFFFF9500), () => showMediaPanel(context, onSend: _sendLibrary)),
         if (!_isGroup && !_isSelf)
           tile(CupertinoIcons.clock_fill, 'Schedule', const Color(0xFF32ADE6), () async {
@@ -614,6 +627,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         ],
         if (!_isSelf)
           tile(const PxMark(size: 24, text: 'PS'), 'PeerX Split', const Color(0xFF30B0C7), () => pushPage(context, SplitPage(conv: _id, isGroup: _isGroup, title: _name))),
+        if (!_isSelf && !_groupLeft)
+          tile(CupertinoIcons.play_rectangle_fill, 'Watch', const Color(0xFFFF3B30), () async {
+            if (await startWatchTogether(context, _id) && mounted) _jumpToLatest();
+          }),
       ];
       return SizedBox(
         height: 62 + Space.s + 20 + Space.l + Space.xxl,
@@ -696,29 +713,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     } finally {
       _clearProgress();
     }
-  }
-
-  /// A photo or video that can be opened a single time, then it is gone.
-  /// Admin only: a PeerX Cloud invite for this person, sent as a card.
-  Future<void> _cloudInvite() async {
-    final contact = await database.contactsDao.getContact(_id);
-    if (contact == null || !mounted) return;
-    int left;
-    try {
-      left = ((await CloudStore.instance.api.overview())['left'] as num).toInt();
-    } catch (_) {
-      if (mounted) showToast(context, "Can't reach PeerX Cloud. Check your connection");
-      return;
-    }
-    if (!mounted) return;
-    final sent = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.px.groupedBackground,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet))),
-      builder: (ctx) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom), child: CloudInviteSheet(left: left, to: contact)),
-    );
-    if (sent == true && mounted) _jumpToLatest();
   }
 
   /// Photos sent as view once: each its own, never an album.
@@ -1430,7 +1424,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final cloudInvite = CloudInvite.parse(m.plaintext);
     final folderInvite = FolderInvite.parse(m.plaintext);
     final poll = Poll.parse(m.plaintext);
-    if (poll != null) {
+    final watchCard = WatchCard.parse(m.plaintext);
+    if (watchCard != null) {
+      child = WatchCardView(
+        message: m,
+        card: watchCard,
+        mine: m.fromId == _me,
+        senderName: _isGroup && m.fromId != _me ? People.instance.nameOf(m.fromId) : null,
+      );
+    } else if (poll != null) {
       child = PollCardView(
         message: m,
         poll: poll,
@@ -1498,7 +1500,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         onAnswer: _isGroup ? null : (accept) => _relay.answerEraseRequest(_id, m.messageId, accept),
       );
     } else {
-      bool sys(Message? x) => x == null || x.fromId == 'system' || parseCallLog(x.plaintext) != null || parseErase(x.plaintext) != null || parsePay(x.plaintext) != null || parsePp(x.plaintext) != null || parsePzNudge(x.plaintext) != null || parsePzRequest(x.plaintext) != null || GameCard.parse(x.plaintext) != null || GameResult.parse(x.plaintext) != null || FriendQuiz.parse(x.plaintext) != null || Note.parse(x.plaintext) != null || LocationCard.parse(x.plaintext) != null || CloudInvite.parse(x.plaintext) != null || FolderInvite.parse(x.plaintext) != null || Poll.parse(x.plaintext) != null;
+      bool sys(Message? x) => x == null || x.fromId == 'system' || parseCallLog(x.plaintext) != null || parseErase(x.plaintext) != null || parsePay(x.plaintext) != null || parsePp(x.plaintext) != null || parsePzNudge(x.plaintext) != null || parsePzRequest(x.plaintext) != null || GameCard.parse(x.plaintext) != null || GameResult.parse(x.plaintext) != null || FriendQuiz.parse(x.plaintext) != null || Note.parse(x.plaintext) != null || LocationCard.parse(x.plaintext) != null || CloudInvite.parse(x.plaintext) != null || FolderInvite.parse(x.plaintext) != null || Poll.parse(x.plaintext) != null || WatchCard.parse(x.plaintext) != null;
       bool sameRun(Message? x) => x != null && !sys(x) && x.fromId == m.fromId && (x.sentAt - m.sentAt).abs() < 3 * 60 * 1000 && _sameDay(x.sentAt, m.sentAt);
       final tail = !sameRun(newer);
       final first = !sameRun(older) || newDay;

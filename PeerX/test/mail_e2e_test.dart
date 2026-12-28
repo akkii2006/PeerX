@@ -17,6 +17,8 @@ import 'package:peerx/core/mail/mail_notify.dart';
 import 'package:peerx/core/mail/mail_service.dart';
 import 'package:peerx/core/settings/settings_service.dart';
 import 'package:peerx/core/web/web_login.dart';
+import 'package:peerx/core/cloud/cloud_records.dart';
+import 'package:peerx/core/shield/shield.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final relayDir = Platform.environment['PEERX_RELAY'] ?? '${Platform.environment['HOME']}/Desktop/PeerX/PeerX-relay';
@@ -48,6 +50,7 @@ void main() {
       'CLOUD_REQUIRE_MOUNT': '0',
       'CLOUD_CAPACITY_MB': '8192',
       'MAIL_TEST_SINK': '${tmp.path}/sink',
+      'SHIELD_TEST_LISTS': 'ads.example.com,tracker.net',
     });
     relay.stdout.transform(const SystemEncoding().decoder).listen(log.add);
     relay.stderr.transform(const SystemEncoding().decoder).listen(log.add);
@@ -290,7 +293,7 @@ void main() {
     if (!built) return;
     final ov = await store.api.overview();
     final me = (ov['people'] as List).firstWhere((p) => p['id'] == store.id);
-    expect(me['mailAddresses'], 2);
+    expect(me['mailAddresses'], isNull, reason: 'no counts on the admin screen (build 103)');
     await store.api.mailJson('POST', '/cloud/admin/mail', {'id': store.id, 'off': true});
     expect((await inbound('x@y.com', 'akhil@peerx.win', 'From: x@y.com\r\nSubject: s\r\n\r\nb\r\n'))['reject'], isNotNull);
     await store.api.mailJson('POST', '/cloud/admin/mail', {'id': store.id, 'off': false});
@@ -328,6 +331,74 @@ void main() {
     expect(await WebLogin.sessions(), isEmpty);
     // The same code can't be used again.
     expect(await WebLogin.approve(link, null), isNotNull);
+  });
+
+  test('Cloud records: sealed on one phone, the same on another; the later change wins; deletes reach everyone', () async {
+    if (!built) return;
+    final dirA = Directory('${tmp.path}/recA'), dirB = Directory('${tmp.path}/recB');
+    CloudRecords.dir = () async => dirA;
+    final a = CloudRecords('notes');
+    await a.put({'id': 'note-aaaaaaaaaa', 'html': '<b>Milk</b>', 'text': 'Milk'});
+    await a.sync();
+    expect(a.pendingCount, 0);
+    // The Pi has only scrambled data.
+    final raw = await store.api.mailJson('GET', '/cloud/r/notes?since=0');
+    expect(jsonEncode(raw).contains('Milk'), false);
+    CloudRecords.dir = () async => dirB;
+    final b = CloudRecords('notes');
+    await b.sync();
+    expect(b.items['note-aaaaaaaaaa']!['text'], 'Milk');
+    await b.put({...b.items['note-aaaaaaaaaa']!, 'text': 'Milk and eggs'});
+    await b.sync();
+    CloudRecords.dir = () async => dirA;
+    await a.sync();
+    expect(a.items['note-aaaaaaaaaa']!['text'], 'Milk and eggs');
+    await a.remove('note-aaaaaaaaaa');
+    await a.sync();
+    CloudRecords.dir = () async => dirB;
+    await b.sync();
+    expect(b.items, isEmpty);
+  });
+
+  test('Shield: a blind pass from the Pi, swapped for a private session; lookups blocked or answered', () async {
+    if (!built) return;
+    Shield.shieldHost = base;
+    String? passes;
+    Shield.readPasses = () async => passes;
+    Shield.writePasses = (v) async => passes = v;
+    final calls = <String, Object?>{};
+    Shield.native = (m, [a]) async {
+      calls[m] = a;
+      return m == 'stats' ? {'day': '', 'blocked': 0} : true;
+    };
+    final s = Shield.instance;
+    await s.setOn(true);
+    expect(s.error, '', reason: '${s.error} ${s.lastError}');
+    final cfg = calls['privateStart'] as Map;
+    expect(cfg['url'], '$base/shield/q');
+    // A lookup through the session, as the phone's tunnel does it.
+    Future<bool> blocked(String name) async {
+      final q = <int>[0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+      for (final l in name.split('.')) {
+        q..add(l.length)..addAll(utf8.encode(l));
+      }
+      q.addAll([0, 0, 1, 0, 1]);
+      final key = SecretKey(base64Decode(cfg['key'] as String));
+      final box = await AesGcm.with256bits().encrypt(q, secretKey: key, aad: utf8.encode('px-shield-q'));
+      final r = await http.post(Uri.parse('$base/shield/q'), headers: {'x-sid': cfg['sid'] as String}, body: [...box.nonce, ...box.cipherText, ...box.mac.bytes]);
+      expect(r.statusCode, 200);
+      final b = r.bodyBytes;
+      final plain = await AesGcm.with256bits().decrypt(SecretBox(b.sublist(12, b.length - 16), nonce: b.sublist(0, 12), mac: Mac(b.sublist(b.length - 16))), secretKey: key, aad: utf8.encode('px-shield-a'));
+      return plain[0] == 1;
+    }
+
+    expect(await blocked('ads.example.com'), true);
+    expect(await blocked('cdn.tracker.net'), true);
+    expect(await blocked('peerx.win'), false);
+    // Tomorrow's pass is already here, fetched a day early.
+    expect((jsonDecode(passes!) as Map).length, 2);
+    await s.setOn(false);
+    expect(calls.containsKey('privateStop'), true);
   });
 }
 

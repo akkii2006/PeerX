@@ -17,7 +17,7 @@ import '../../design/widgets/inputs.dart';
 import '../../design/widgets/nav.dart';
 import '../../design/widgets/overlays.dart';
 import '../money/qr_scan_page.dart';
-import 'cloud_browser.dart';
+import '../cloud_apps/cloud_home.dart';
 import 'shared_folder_page.dart';
 
 /// You > PeerX Cloud: the files once logged in, else a way in.
@@ -31,7 +31,7 @@ class CloudPage extends StatelessWidget {
     final store = CloudStore.instance;
     return ListenableBuilder(
       listenable: store,
-      builder: (context, _) => store.loggedIn ? const CloudBrowser(folder: '') : CloudWelcome(inviteCode: inviteCode),
+      builder: (context, _) => store.loggedIn ? const CloudHome() : CloudWelcome(inviteCode: inviteCode),
     );
   }
 }

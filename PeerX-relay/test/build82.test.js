@@ -213,10 +213,10 @@ test("shared folders: the admin can turn them off for someone; the admin screen 
     const inv = await s.call("POST", `/cloud/shares/${sh.body.id}/invite`, { expires: Date.now() + 3600_000, max: 5 }, token);
     const j = await s.call("POST", "/pub/f/join", { invite: inv.body.id });
     const over = await s.call("GET", "/cloud/admin", undefined, token);
-    assert.equal(over.body.sharedFolders, 1);
-    assert.equal(over.body.sharedMembers, 1);
-    assert.equal(over.body.chatLinks, 3);
-    assert.equal(over.body.people[0].shares, 1);
+    // Build 103: no counts on the admin screen.
+    assert.equal(over.body.sharedFolders, undefined);
+    assert.equal(over.body.people[0].shares, undefined);
+    assert.equal(over.body.people[0].at, undefined, "no created dates");
     // No short links on the admin screen, ever.
     assert.ok(!JSON.stringify(over.body).includes("short"));
     await s.call("POST", "/cloud/admin/shares", { id: k.id, off: true }, token);
@@ -378,7 +378,7 @@ test("chat links: open, a browser chats both ways, held while the phone is away,
     await guest.next((m) => m.t === "gone");
     const late = await sock(`${c.url}?l=${id}&v=${v}`);
     await late.next((m) => m.t === "gone");
-    assert.equal(c.links.stats().chatLinks, 0);
+    assert.equal(c.links.stats().chatLinks, undefined);
     for (const x of [thief, back, late, guest]) x.ws.close();
   } finally {
     c.done();

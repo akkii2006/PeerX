@@ -5,6 +5,8 @@ import 'chess.dart';
 import 'core.dart';
 import 'jetpack.dart';
 import 'party.dart';
+import 'poker/poker.dart';
+import 'poker/poker_view.dart';
 import 'quiz.dart';
 import 'race_turns.dart';
 import 'rt.dart';
@@ -38,6 +40,8 @@ final List<GameInfo> gameList = [
   GameInfo('draw', 'Draw and guess', 'Party', 3, 8, create: (p, s) => DrawGuess(p, s), view: (c) => DrawView(c)),
   GameInfo('lastcard', 'Last card', 'Party', 2, 6, create: (p, s) => LastCard(p, s), view: (c) => LastCardView(c)),
   GameInfo('mafia', 'Mafia', 'Party', 5, 10, create: (p, s) => Mafia(p, s), view: mafiaView),
+  // Cards
+  GameInfo('poker', 'Poker', 'Cards', 2, 8, create: (p, s) => Poker(p, s), view: (c) => PokerView(c)),
   // Action
   GameInfo('jetpack', 'Jetpack shooter', 'Action', 2, 6, live: (c) => RtView(ctx: c, make: (p, s) => Jetpack(p, s, c.options))),
   GameInfo('tank', 'Tank battle', 'Action', 2, 4, live: (c) => RtView(ctx: c, make: TankBattle.new)),

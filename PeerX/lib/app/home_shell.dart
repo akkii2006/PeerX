@@ -15,6 +15,9 @@ import '../core/mail/mail_service.dart';
 import '../core/cloud/cloud_store.dart';
 import '../features/mail/mail_home.dart';
 import 'open_tabs.dart';
+import '../features/vpn/vpn_page.dart';
+import '../core/shield/shield.dart';
+import 'bar_prefs.dart';
 import '../features/chats/chats_tab.dart';
 import '../features/you/you_tab.dart';
 import '../peerz/pz_home.dart';
@@ -38,7 +41,7 @@ class _HomeShellState extends State<HomeShell> {
   final _unread = ValueNotifier<int>(0);
   StreamSubscription<List<ChatItem>>? _unreadSub;
   // One per tab (Chats, Calls, You, PeerZ, PeerX Cloud, Mail), for sliding between them.
-  final _tabKeys = List.generate(6, (_) => GlobalKey());
+  final _tabKeys = List.generate(7, (_) => GlobalKey());
   // Only these PeerZ changes rebuild the shell (not every post or save).
   late bool _pzOn = PeerZ.instance.enabled, _pzFull = PeerZ.instance.fullScreen;
 
@@ -108,7 +111,12 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: AppPrefs.instance, builder: (context, _) => _build(context));
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([AppPrefs.instance, BarPrefs.instance, Shield.instance.shown]), builder: (context, _) => _build(context));
+
+  /// Whether the bar shows words under the icons (not with seven tabs).
+  static bool _labels = true;
+
+  static const _ids = {'chats': 0, 'calls': 1, 'you': 2, 'peerz': 3, 'cloud': 4, 'mail': 5, 'vpn': 6};
 
   Widget _build(BuildContext context) {
     final c = context.px;
@@ -121,11 +129,29 @@ class _HomeShellState extends State<HomeShell> {
     final pzFull = _pzFull;
     final pzTile = pzFull && !cloud;
     final mail = _mailTab;
-    final shown = (!calls && _tab == 1) || (!pz && _tab == 3) || (!cloud && _tab == 4) || (!mail && _tab == 5) || _tab > 5 || _tab < 0 ? 0 : _tab;
+    final bar = BarPrefs.instance;
+    final vpn = bar.vpnTab && Shield.instance.shown.value;
+    // In the bar, in the person's order (at most six).
+    final inBar = <String>[
+      for (final id in bar.order)
+        if (switch (id) {
+          'calls' => calls && !bar.hidden('calls'),
+          'peerz' => pz && !bar.hidden('peerz'),
+          'cloud' => cloud,
+          'mail' => mail,
+          'vpn' => vpn,
+          _ => true,
+        })
+          id,
+    ].take(BarPrefs.most).toList();
+    final shown = (!calls && _tab == 1) || (!pz && _tab == 3) || (!cloud && _tab == 4) || (!mail && _tab == 5) || (!vpn && _tab == 6) || _tab > 6 || _tab < 0 ? 0 : _tab;
     final bottom = MediaQuery.of(context).padding.bottom;
-    final barH = (AppPrefs.instance.tabLabels ? (AppPrefs.instance.b('tabBarCompact') ? 50.0 : 58.0) : (AppPrefs.instance.b('tabBarCompact') ? 42.0 : 48.0)) + bottom;
+    final labels = AppPrefs.instance.tabLabels && inBar.length <= BarPrefs.withLabels;
+    _labels = labels;
+    final barH = (labels ? (AppPrefs.instance.b('tabBarCompact') ? 50.0 : 58.0) : (AppPrefs.instance.b('tabBarCompact') ? 42.0 : 48.0)) + bottom;
     // Full screen PeerZ covers PeerX's tabs; its own exit button leads back.
-    final full = shown == 3 && pzFull;
+    // PeerZ hidden from the bar but opened (from You): full screen, with its own way back.
+    final full = shown == 3 && (pzFull || !inBar.contains('peerz'));
     return Scaffold(
       backgroundColor: c.background,
       body: Stack(children: [
@@ -137,6 +163,7 @@ class _HomeShellState extends State<HomeShell> {
             if (pz) PeerZTab(bottomInset: full ? bottom : barH, active: shown == 3, onExit: full ? () => setState(() => _tab = _before == 3 ? 0 : _before) : null) else const SizedBox.shrink(),
             if (cloud) Padding(padding: EdgeInsets.only(bottom: barH), child: MediaQuery.removePadding(context: context, removeBottom: true, child: const CloudPage())) else const SizedBox.shrink(),
             if (mail) MailPage(inTab: true, bottomInset: barH, active: shown == 5) else const SizedBox.shrink(),
+            if (vpn) Padding(padding: EdgeInsets.only(bottom: barH), child: MediaQuery.removePadding(context: context, removeBottom: true, child: const VpnPage(inTab: true))) else const SizedBox.shrink(),
           ]),
         ),
         if (!full)
@@ -154,35 +181,55 @@ class _HomeShellState extends State<HomeShell> {
                 valueListenable: _unread,
                 builder: (context, unread, _) {
                   // The tabs shown, in order: slide along them to switch (iPhone).
-                  final ids = [0, if (calls) 1, 2, if (pz) 3, if (cloud) 4, if (mail) 5];
+                  final ids = [for (final id in inBar) _ids[id]!];
+                  Widget tab(String id) {
+                    final i = _ids[id]!;
+                    final ic = BarPrefs.icons[id];
+                    final v = bar.iconOf(id);
+                    final (off, on) = ic == null ? (CupertinoIcons.circle, CupertinoIcons.circle_fill) : ic[v];
+                    switch (id) {
+                      case 'peerz':
+                        if (pzTile) {
+                          return Row(mainAxisSize: MainAxisSize.min, children: [
+                            Container(width: 1, height: 28, color: c.separator),
+                            ListenableBuilder(listenable: PeerZ.instance, builder: (context, _) => _PzTile(key: _tabKeys[3], selected: shown == 3, badge: PeerZ.instance.unopened, onTap: () => _select(3))),
+                          ]);
+                        }
+                        return Expanded(
+                          child: ListenableBuilder(
+                            listenable: PeerZ.instance,
+                            builder: (context, _) => _Tab(key: _tabKeys[3], icon: CupertinoIcons.camera, iconOn: CupertinoIcons.camera_fill, custom: (on) => PzLogo(size: 26, dim: !on), label: 'PeerZ', selected: shown == 3, badge: PeerZ.instance.unopened, onTap: () => _select(3), expand: false),
+                          ),
+                        );
+                      case 'vpn':
+                        return _Tab(
+                          key: _tabKeys[6],
+                          icon: off,
+                          iconOn: on,
+                          custom: v == 0 ? (sel) => VpnMark(size: 26, color: sel ? c.accent : c.secondaryLabel, filled: sel) : null,
+                          label: 'VPN',
+                          selected: shown == 6,
+                          onTap: () => _select(6),
+                        );
+                      default:
+                        return _Tab(
+                          key: _tabKeys[i],
+                          icon: off,
+                          iconOn: on,
+                          label: BarPrefs.names[id]!,
+                          selected: shown == i,
+                          badge: id == 'chats' ? unread : (id == 'mail' ? _mailUnread : 0),
+                          onTap: () => _select(i),
+                        );
+                    }
+                  }
+
                   return SlideSelect(
                     key: const ValueKey('tabbar-slide'),
                     itemKeys: [for (final i in ids) _tabKeys[i]],
                     dark: c.isDark,
                     onSelect: (i) => _select(ids[i]),
-                    child: Row(children: [
-                    _Tab(key: _tabKeys[0], icon: CupertinoIcons.chat_bubble_2, iconOn: CupertinoIcons.chat_bubble_2_fill, label: 'Chats', selected: shown == 0, badge: unread, onTap: () => _select(0)),
-                    if (calls) _Tab(key: _tabKeys[1], icon: CupertinoIcons.phone, iconOn: CupertinoIcons.phone_fill, label: 'Calls', selected: shown == 1, onTap: () => _select(1)),
-                    _Tab(key: _tabKeys[2], icon: CupertinoIcons.person_crop_circle, iconOn: CupertinoIcons.person_crop_circle_fill, label: 'You', selected: shown == 2, onTap: () => _select(2)),
-                    // PeerZ is its own world: a coloured tile, set apart.
-                    if (pz && pzTile) ...[
-                      Container(width: 1, height: 28, color: c.separator),
-                      ListenableBuilder(listenable: PeerZ.instance, builder: (context, _) => _PzTile(key: _tabKeys[3], selected: shown == 3, badge: PeerZ.instance.unopened, onTap: () => _select(3))),
-                    ],
-                    // Sharing the bar with PeerX, it is a tab like the others.
-                    if (pz && !pzTile)
-                      Expanded(
-                        child: ListenableBuilder(
-                          listenable: PeerZ.instance,
-                          builder: (context, _) => _Tab(key: _tabKeys[3], icon: CupertinoIcons.camera, iconOn: CupertinoIcons.camera_fill, custom: (on) => PzLogo(size: 26, dim: !on), label: 'PeerZ', selected: shown == 3, badge: PeerZ.instance.unopened, onTap: () => _select(3), expand: false),
-                        ),
-                      ),
-                    // PeerX Cloud, right of PeerZ, when it is put here.
-                    if (cloud)
-                      _Tab(key: _tabKeys[4], icon: CupertinoIcons.cloud, iconOn: CupertinoIcons.cloud_fill, label: 'Cloud', selected: shown == 4, onTap: () => _select(4)),
-                    if (mail)
-                      _Tab(key: _tabKeys[5], icon: CupertinoIcons.envelope, iconOn: CupertinoIcons.envelope_fill, label: 'Mail', selected: shown == 5, badge: _mailUnread, onTap: () => _select(5)),
-                  ]),
+                    child: Row(children: [for (final id in inBar) tab(id)                  ]),
                   );
                 },
               ),
@@ -266,8 +313,8 @@ class _Tab extends StatelessWidget {
             ),
             if (badge > 0) Positioned(top: -4, right: -14, child: PxBadge(badge)),
           ]),
-          if (AppPrefs.instance.tabLabels) const SizedBox(height: 3),
-          if (AppPrefs.instance.tabLabels) Text(label, style: PxType.caption2.copyWith(color: color, fontWeight: selected ? FontWeight.w600 : FontWeight.w500)),
+          if (_HomeShellState._labels) const SizedBox(height: 3),
+          if (_HomeShellState._labels) Text(label, style: PxType.caption2.copyWith(color: color, fontWeight: selected ? FontWeight.w600 : FontWeight.w500)),
         ]),
       );
     return expand ? Expanded(child: tab) : tab;

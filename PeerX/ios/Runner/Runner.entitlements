@@ -10,10 +10,17 @@
 	<array>
 		<string>group.com.mistyozai.peerx</string>
 	</array>
+	<key>com.apple.developer.networking.networkextension</key>
+	<array>
+		<string>packet-tunnel-provider</string>
+		<string>dns-settings</string>
+	</array>
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)com.mistyozai.peerx</string>
 		<string>$(AppIdentifierPrefix)com.mistyozai.peerx.shared</string>
 	</array>
+	<key>com.apple.developer.authentication-services.autofill-credential-provider</key>
+	<true/>
 </dict>
 </plist>

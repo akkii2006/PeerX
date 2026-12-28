@@ -132,8 +132,46 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    // Links into the app (peerx://web?c=… from a computer sign-in page on this phone).
+    private var linksChannel: MethodChannel? = null
+    private var pendingLink: String? = null
+    private fun takeLink(i: android.content.Intent?) {
+        val d = i?.data ?: return
+        if (d.scheme == "peerx" && d.host == "web") {
+            pendingLink = d.toString()
+            linksChannel?.invokeMethod("link", null)
+        }
+    }
+    // PeerX Shield: Android asks the person once before a VPN can start.
+    private val shieldRequest = 7311
+    private val shieldAskRequest = 7312
+    private var shieldAskResult: MethodChannel.Result? = null
+    private var shieldResult: MethodChannel.Result? = null
+
+    private fun startShield() {
+        val i = android.content.Intent(this, ShieldVpnService::class.java).setAction(ShieldVpnService.ACTION_START)
+        startService(i)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        if (requestCode == shieldAskRequest) {
+            val r = shieldAskResult
+            shieldAskResult = null
+            r?.success(resultCode == android.app.Activity.RESULT_OK)
+            return
+        }
+        if (requestCode == shieldRequest) {
+            val r = shieldResult
+            shieldResult = null
+            if (resultCode == android.app.Activity.RESULT_OK) {
+                startShield()
+                r?.success(true)
+            } else {
+                r?.error("denied", "Shield needs permission to start", null)
+            }
+            return
+        }
         if (requestCode != contactRequest) {
             @Suppress("DEPRECATION")
             super.onActivityResult(requestCode, resultCode, data)
@@ -220,6 +258,7 @@ class MainActivity : FlutterFragmentActivity() {
         ShareReceiver.cleanOld(this)
         takeShare(intent)
         takeWidgetChat(intent)
+        takeLink(intent)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -588,6 +627,130 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
 
+        linksChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "peerx/links").also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                if (call.method == "take") { result.success(pendingLink); pendingLink = null } else result.notImplemented()
+            }
+        }
+        takeLink(intent)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "peerx/shield").setMethodCallHandler { call, result ->
+            val p = ShieldVpnService.prefs(this)
+            when (call.method) {
+                "privateStart" -> {
+                    val a = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                    p.edit()
+                        .putString("sid", a["sid"] as? String ?: "")
+                        .putString("key", a["key"] as? String ?: "")
+                        .putString("url", a["url"] as? String ?: "")
+                        .putLong("pause", (a["pause"] as? Number)?.toLong() ?: 0L)
+                        .putString("mode", "")
+                        .putString("allow", org.json.JSONArray((a["allow"] as? List<*>) ?: emptyList<Any>()).toString())
+                        .apply()
+                    val ask = android.net.VpnService.prepare(this)
+                    if (ask == null) {
+                        if (ShieldVpnService.running) startService(android.content.Intent(this, ShieldVpnService::class.java).setAction(ShieldVpnService.ACTION_RELOAD)) else startShield()
+                        result.success(true)
+                    } else {
+                        shieldResult?.error("denied", "Shield needs permission to start", null)
+                        shieldResult = result
+                        try { startActivityForResult(ask, shieldRequest) } catch (e: Exception) { shieldResult = null; result.error("denied", "Shield needs permission to start", null) }
+                    }
+                }
+                "privateStop" -> {
+                    if (ShieldVpnService.running) startService(android.content.Intent(this, ShieldVpnService::class.java).setAction(ShieldVpnService.ACTION_STOP))
+                    p.edit().remove("sid").remove("key").apply()
+                    result.success(true)
+                }
+                "pause" -> {
+                    val a = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                    p.edit().putLong("pause", (a["until"] as? Number)?.toLong() ?: 0L).apply()
+                    if (ShieldVpnService.running) startService(android.content.Intent(this, ShieldVpnService::class.java).setAction(ShieldVpnService.ACTION_RELOAD))
+                    result.success(true)
+                }
+                "stats" -> result.success(mapOf("day" to (p.getString("day", "") ?: ""), "blocked" to p.getInt("blocked", 0), "running" to ShieldVpnService.running))
+                "lightSet", "lightRemove" -> result.success(true) // iPhone only
+                "vpnStart" -> {
+                    val a = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                    val cfg = org.json.JSONObject()
+                    for ((k, v) in a) if (k is String) cfg.put(k, if (v is List<*>) org.json.JSONArray(v) else v)
+                    p.edit().putString("vpn_cfg", cfg.toString()).putString("vpn_set", "{}").putString("mode", "vpn").remove("vpn_off").apply()
+                    val ask = android.net.VpnService.prepare(this)
+                    if (ask == null) {
+                        val i = android.content.Intent(this, ShieldVpnService::class.java)
+                        if (ShieldVpnService.running) {
+                            // A new server or new settings: start again.
+                            startService(android.content.Intent(this, ShieldVpnService::class.java).setAction(ShieldVpnService.ACTION_STOP))
+                            android.os.Handler(mainLooper).postDelayed({ startService(i) }, 400)
+                        } else startService(i)
+                        result.success(true)
+                    } else {
+                        shieldResult?.error("denied", "The VPN needs permission to start", null)
+                        shieldResult = result
+                        try { startActivityForResult(ask, shieldRequest) } catch (e: Exception) { shieldResult = null; result.error("denied", "The VPN needs permission to start", null) }
+                    }
+                }
+                "allowSet" -> {
+                    val a = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                    p.edit().putString("allow", org.json.JSONArray((a["allow"] as? List<*>) ?: emptyList<Any>()).toString()).apply()
+                    if (ShieldVpnService.running) startService(android.content.Intent(this, ShieldVpnService::class.java).setAction(ShieldVpnService.ACTION_RELOAD))
+                    result.success(true)
+                }
+                "vpnSet" -> {
+                    val a = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                    val set = try { org.json.JSONObject(p.getString("vpn_set", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+                    for ((k, v) in a) if (k is String) set.put(k, if (v is List<*>) org.json.JSONArray(v) else v)
+                    p.edit().putString("vpn_set", set.toString()).apply()
+                    if (ShieldVpnService.running) startService(android.content.Intent(this, ShieldVpnService::class.java).setAction(ShieldVpnService.ACTION_RELOAD))
+                    result.success(true)
+                }
+                "vpnStop" -> {
+                    p.edit().putString("mode", "").apply()
+                    if (ShieldVpnService.running) startService(android.content.Intent(this, ShieldVpnService::class.java).setAction(ShieldVpnService.ACTION_STOP))
+                    result.success(true)
+                }
+                "vpnInfo" -> {
+                    val info = try { org.json.JSONObject(p.getString("vpn_info", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+                    val m = HashMap<String, Any?>()
+                    for (k in info.keys()) m[k] = info.get(k)
+                    result.success(mapOf(
+                        "mode" to (p.getString("mode", "") ?: ""),
+                        "status" to (if (ShieldVpnService.running && p.getString("mode", "") == "vpn") "on" else "off"),
+                        "off" to p.getString("vpn_off", null),
+                        "info" to m,
+                    ))
+                }
+                "vpnKeygen" -> {
+                    val k = WG.newPrivate()
+                    result.success(mapOf("priv" to android.util.Base64.encodeToString(k, android.util.Base64.NO_WRAP), "pub" to android.util.Base64.encodeToString(WG.publicOf(k), android.util.Base64.NO_WRAP)))
+                }
+                "permState" -> result.success(android.net.VpnService.prepare(this) == null)
+                "permAsk" -> {
+                    val ask = android.net.VpnService.prepare(this)
+                    if (ask == null) result.success(true) else {
+                        shieldAskResult?.success(false)
+                        shieldAskResult = result
+                        try { startActivityForResult(ask, shieldAskRequest) } catch (e: Exception) { shieldAskResult = null; result.success(false) }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "peerx/autofill").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setList" -> { try { AutofillVault.write(this, call.arguments as? String ?: "[]"); result.success(true) } catch (e: Exception) { result.success(false) } }
+                "enabled" -> {
+                    val on = if (android.os.Build.VERSION.SDK_INT >= 26) getSystemService(android.view.autofill.AutofillManager::class.java)?.hasEnabledAutofillServices() == true else false
+                    result.success(on)
+                }
+                "enable" -> {
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        try { startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).setData(android.net.Uri.parse("package:$packageName"))) } catch (_: Exception) {}
+                    }
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "peerx/blockstore")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

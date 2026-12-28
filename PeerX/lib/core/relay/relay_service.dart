@@ -1,8 +1,10 @@
+import '../watch/watch.dart';
 import 'package:cryptography/cryptography.dart' show SecretKey;
 import '../diagnostics/error_log.dart';
 import 'dart:async';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/widgets.dart' show WidgetsBinding, AppLifecycleState;
 import 'dart:convert';
 import 'dart:io' show Directory, File, Platform;
 import 'dart:typed_data';
@@ -1487,6 +1489,10 @@ class RelayService {
       await Games.store.receive(from, plaintext);
       return;
     }
+    if (plaintext.startsWith(watchNotePrefix)) {
+      await WatchHub.instance.receive(from, plaintext);
+      return;
+    }
     if (plaintext.startsWith(pollNotePrefix)) {
       await Polls.receive(from, plaintext);
       return;
@@ -1755,6 +1761,23 @@ class RelayService {
   static const _chunkWindow = 4;
 
   final _recvGate = _Gate();
+  final _inGate = _Gate();
+
+  static bool _framed = false;
+  /// Waits (once, at most 3 s) for the app's first frame, only when it's on
+  /// screen. Woken in the background (a call), there is no frame to wait for.
+  static Future<void> _afterFirstFrame() async {
+    if (_framed) return;
+    try {
+      final b = WidgetsBinding.instance;
+      if (b.lifecycleState != AppLifecycleState.resumed || b.firstFrameRasterized) {
+        _framed = b.firstFrameRasterized;
+        return;
+      }
+      await b.waitUntilFirstFrameRasterized.timeout(const Duration(seconds: 3), onTimeout: () {});
+    } catch (_) {}
+    _framed = true;
+  }
 
   /// Sends [wireData] to [peerId]. [onProgress] gets 0..1 as pieces are
   /// confirmed. `ok` is false if the connection was lost for good;
@@ -2106,7 +2129,13 @@ class RelayService {
           if (data['from'] == _identity.deviceId && data['to'] == _identity.deviceId) {
             _handleSelfMessage(data, link);
           } else {
-            _handleIncomingMessage(data, link);
+            // The app's first frame first, then a few at a time with room
+            // for frames between: a big catch-up never holds up the screen.
+            unawaited(_inGate.run(4, () async {
+              await _afterFirstFrame();
+              await _handleIncomingMessage(data, link);
+              await Future<void>.delayed(Duration.zero);
+            }));
           }
         case 'presence':     _handlePresence(data, link);
         case 'key_sync':     _handleKeySync(data);
@@ -2184,7 +2213,7 @@ class RelayService {
   // Pieces of a file are large; handling many at once (a recipient coming
   // back online gets them all together) would spin up dozens of decryptions at
   // the same time. Take them one at a time.
-  void _handleIncomingMessage(Map<String, dynamic> data, ServerLink link) async {
+  Future<void> _handleIncomingMessage(Map<String, dynamic> data, ServerLink link) async {
     // Activity counts at the time it was sent, so a note that waited in the
     // relay's queue doesn't look like it just happened.
     final from = data['from'];

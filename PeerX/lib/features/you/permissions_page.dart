@@ -1,3 +1,4 @@
+import '../../core/shield/shield.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/cupertino.dart';
@@ -140,6 +141,16 @@ List<PermItem> permItems({bool? ios}) {
       if (PhoneHistory.on)
         PermItem(id: 'calllog', title: 'Phone call history', reason: 'PeerX calls in your phone\'s call history', icon: CupertinoIcons.list_bullet, color: const Color(0xFF8E8E93), read: () => _of(Permission.phone), ask: () => _req(Permission.phone)),
     ],
+    if (Shield.instance.visible)
+      PermItem(
+        id: 'shield',
+        title: 'Shield',
+        reason: 'Blocking ads, trackers and scams',
+        icon: CupertinoIcons.checkmark_shield_fill,
+        color: const Color(0xFF30D158),
+        read: () async => await Shield.instance.permitted() ? PermState.allowed : PermState.notAllowed,
+        ask: Shield.instance.askPermission,
+      ),
   ];
   return items;
 }

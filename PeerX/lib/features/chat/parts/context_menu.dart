@@ -203,8 +203,8 @@ class _MenuOverlay extends StatelessWidget {
                 builder: (context, _) {
                   final t = anim.value.clamp(0.0, 1.0);
                   return BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 14 * t, sigmaY: 14 * t),
-                    child: ColoredBox(color: Colors.black.withValues(alpha: (c.isDark ? 0.35 : 0.18) * t)),
+                    filter: ui.ImageFilter.blur(sigmaX: AppPrefs.instance.d('menuBlur') * t, sigmaY: AppPrefs.instance.d('menuBlur') * t),
+                    child: ColoredBox(color: Colors.black.withValues(alpha: (AppPrefs.instance.d('menuDim') + (c.isDark ? 0.1 : -0.07)).clamp(0.0, 0.9) * t)),
                   );
                 },
               ),

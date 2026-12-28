@@ -73,6 +73,10 @@ class MailEditorState extends State<MailEditor> {
         'hr{border:none;border-top:1px solid ${hex(c.separator)};margin:12px 0}'
         '#qb{display:inline-block;margin:0 16px 12px;padding:0 10px;border-radius:8px;background:${hex(c.fill)};color:${hex(c.secondaryLabel)};font-weight:700;letter-spacing:1px}'
         '#q{display:none;padding:0 16px 16px;color:${hex(c.secondaryLabel)}}#q.on{display:block}'
+        'ul.px-check{list-style:none;padding-left:2px}ul.px-check>li{position:relative;padding-left:30px;margin:4px 0}'
+        'ul.px-check>li:before{content:"";position:absolute;left:0;top:2px;width:18px;height:18px;border:2px solid ${hex(c.tertiaryLabel)};border-radius:50%}'
+        'ul.px-check>li.done{color:${hex(c.secondaryLabel)};text-decoration:line-through}'
+        'ul.px-check>li.done:before{background:${hex(c.accent)};border-color:${hex(c.accent)};box-shadow:inset 0 0 0 3px ${hex(c.background)}}'
         ':root{color-scheme:${dark ? 'dark' : 'light'}}';
     final quote = widget.quote.isEmpty ? '' : '<div id="qb" contenteditable="false">•••</div><div id="q" contenteditable="false">${widget.quote}</div>';
     final js = '''
@@ -85,12 +89,17 @@ function send(){clearTimeout(T);T=setTimeout(function(){PxE.postMessage(JSON.str
 function st(){var q=false,n=getSelection().anchorNode;while(n&&n!==ed){if(n.nodeName=='BLOCKQUOTE')q=true;n=n.parentNode}
 PxE.postMessage(JSON.stringify({t:'s',b:document.queryCommandState('bold'),i:document.queryCommandState('italic'),u:document.queryCommandState('underline'),s:document.queryCommandState('strikeThrough'),ul:document.queryCommandState('insertUnorderedList'),ol:document.queryCommandState('insertOrderedList'),q:q}))}
 ed.addEventListener('input',send);
+ed.addEventListener('click',function(e){var li=e.target.closest&&e.target.closest('ul.px-check>li');if(li&&e.clientX-li.getBoundingClientRect().left<28){li.classList.toggle('done');e.preventDefault();send()}});
 document.addEventListener('selectionchange',function(){save();st()});
 ed.addEventListener('focus',function(){PxE.postMessage('{"t":"f","v":1}')});
 ed.addEventListener('blur',function(){PxE.postMessage('{"t":"f","v":0}')});
+var Y0=null;document.addEventListener('touchstart',function(e){Y0=e.touches.length==1?e.touches[0].clientY:null},{passive:true});
+document.addEventListener('touchmove',function(e){if(Y0!==null&&document.activeElement===ed&&e.touches[0].clientY-Y0>50){ed.blur();Y0=null}},{passive:true});
+window.pxBlur=function(){ed.blur()};
 window.px=function(cmd,v){back();if(cmd=='quote'){var inq=false,n=getSelection().anchorNode;while(n&&n!==ed){if(n.nodeName=='BLOCKQUOTE')inq=true;n=n.parentNode}document.execCommand('formatBlock',false,inq?'div':'blockquote')}
 else if(cmd=='link'){var u=v.u,t=v.t;var s=getSelection();if(!s.rangeCount||s.isCollapsed){var a=document.createElement('a');a.href=u;a.textContent=t||u;var r=s.getRangeAt(0);r.insertNode(a);r.setStartAfter(a);r.collapse(true);s.removeAllRanges();s.addRange(r)}else document.execCommand('createLink',false,u)}
 else if(cmd=='hr'){document.execCommand('insertHTML',false,'<hr><div><br></div>')}
+else if(cmd=='check'){var n0=getSelection().anchorNode;var ul0=n0&&(n0.nodeType==1?n0:n0.parentElement).closest('ul');if(ul0&&ul0.classList.contains('px-check')){document.execCommand('insertUnorderedList')}else{if(!ul0)document.execCommand('insertUnorderedList');var n1=getSelection().anchorNode;var ul1=n1&&(n1.nodeType==1?n1:n1.parentElement).closest('ul');if(ul1)ul1.classList.add('px-check')}}
 else if(cmd=='clear'){document.execCommand('removeFormat');document.execCommand('unlink')}
 else document.execCommand(cmd,false,v===undefined?null:v);save();st();send()};
 var qb=document.getElementById('qb');if(qb)qb.addEventListener('click',function(){document.getElementById('q').classList.toggle('on')});
@@ -122,6 +131,14 @@ PxE.postMessage('{"t":"r"}');
   }
 
   /// Runs a formatting command where the cursor is.
+  /// Puts the keyboard away (the editor is a web page: Flutter's own
+  /// unfocus doesn't reach it).
+  Future<void> blur() async {
+    try {
+      await _web?.runJavaScript('pxBlur()');
+    } catch (_) {}
+  }
+
   Future<void> run(String cmd, [Object? value]) async {
     Haptics.tick();
     final web = _web;
@@ -157,7 +174,9 @@ class MailFormatBar extends StatelessWidget {
   final EditorState state;
   final void Function(String cmd, [Object? value]) run;
   final VoidCallback onLink;
-  const MailFormatBar({super.key, required this.state, required this.run, required this.onLink});
+  /// Notes: a checklist button too.
+  final bool checklist;
+  const MailFormatBar({super.key, required this.state, required this.run, required this.onLink, this.checklist = false});
 
   static const textColours = [Color(0xFF000000), Color(0xFF8E8E93), Color(0xFFFF3B30), Color(0xFFFF9500), Color(0xFFFFCC00), Color(0xFF34C759), Color(0xFF00C7BE), Color(0xFF007AFF), Color(0xFF5856D6), Color(0xFFAF52DE), Color(0xFFFF2D55), Color(0xFFFFFFFF)];
   static const highlights = [Color(0xFFFFF59D), Color(0xFFC8E6C9), Color(0xFFB3E5FC), Color(0xFFF8BBD0), Color(0xFFFFE0B2), Color(0xFFE1BEE7)];
@@ -253,6 +272,7 @@ class MailFormatBar extends StatelessWidget {
         b('color', const Icon(CupertinoIcons.paintbrush), () => _colours(context, highlight: false)),
         b('hl', const Icon(Icons.border_color_outlined), () => _colours(context, highlight: true)),
         sep(),
+        if (checklist) b('check', const Icon(CupertinoIcons.checkmark_circle), () => run('check')),
         b('ul', const Icon(CupertinoIcons.list_bullet), () => run('insertUnorderedList'), on: state.bullets),
         b('ol', const Icon(CupertinoIcons.list_number), () => run('insertOrderedList'), on: state.numbers),
         b('quote', const Icon(CupertinoIcons.text_quote), () => run('quote'), on: state.quote),

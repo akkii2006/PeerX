@@ -18,12 +18,15 @@ import 'mail_box.dart';
 import 'mail_crypto.dart';
 import 'mail_notify.dart';
 import 'mail_spam.dart';
+import 'mail_pic.dart';
 
 const mailDomain = 'peerx.win';
 
 class MailAddr {
   final String name, kind, dest;
-  const MailAddr(this.name, this.kind, this.dest);
+  /// The picture's kind and time ('photo'/'grad'), if it has one.
+  final Map<String, dynamic>? pic;
+  const MailAddr(this.name, this.kind, this.dest, [this.pic]);
   String get email => '$name@$mailDomain';
   bool get forwarding => kind == 'forward';
 }
@@ -112,7 +115,7 @@ class MailService extends ChangeNotifier {
   List<MailAddr> addresses = [];
   List<MailAlias> aliases = [];
   List<MailDest> dests = [];
-  int maxAddresses = 10;
+  /// 0: as many as you like.
   MailKeys? _keys;
   MailBox? box;
   String _account = '';
@@ -316,8 +319,7 @@ class MailService extends ChangeNotifier {
   void _apply(Map<String, dynamic> j) {
     mode = j['mode'] as String? ?? 'device';
     topic = j['topic'] as String? ?? '';
-    maxAddresses = (j['max'] as num?)?.toInt() ?? 10;
-    addresses = [for (final a in (j['addresses'] as List? ?? const [])) MailAddr(a['name'] as String, a['kind'] as String, a['dest'] as String? ?? '')]
+    addresses = [for (final a in (j['addresses'] as List? ?? const [])) MailAddr(a['name'] as String, a['kind'] as String, a['dest'] as String? ?? '', a['pic'] is Map ? Map<String, dynamic>.from(a['pic'] as Map) : null)]
       ..sort((x, y) => x.name.compareTo(y.name));
     aliases = [
       for (final a in (j['aliases'] as List? ?? const []))
@@ -379,13 +381,13 @@ class MailService extends ChangeNotifier {
         '<p><a href="peerx-copy:$email" style="display:inline-block;padding:12px 16px;border:1px solid $accent;border-radius:12px;background:rgba(10,132,255,0.12);color:$accent;font-size:18px;font-weight:600;text-decoration:none">$email</a></p>'
         '<p style="font-size:13px;color:#8e8e93;margin-top:-6px">Tap to copy</p>'
         '<p>It\'s tied to your PeerX Cloud account. To sign in on a device, log in to PeerX Cloud with your private key.</p>'
-        '<p>You can have up to 10 addresses, and as many aliases as you like.</p>'
+        '<p>You can have as many addresses and aliases as you like.</p>'
         '<p>Mail between @peerx.win addresses is end-to-end encrypted. Mail from anywhere else is encrypted the moment it arrives, and only your devices can open it. The server never keeps your mail.</p>'
         '<p>For now, mail you send outside PeerX may land in spam.</p>'
         '</div>';
     final plain = 'Your new address: $email\n\n'
         "It's tied to your PeerX Cloud account. To sign in on a device, log in to PeerX Cloud with your private key.\n\n"
-        'You can have up to 10 addresses, and as many aliases as you like.\n\n'
+        'You can have as many addresses and aliases as you like.\n\n'
         'Mail between @peerx.win addresses is end-to-end encrypted. Mail from anywhere else is encrypted the moment it arrives, and only your devices can open it. The server never keeps your mail.\n\n'
         'For now, mail you send outside PeerX may land in spam.';
     final mb = MessageBuilder()
@@ -993,6 +995,65 @@ class MailService extends ChangeNotifier {
     } catch (_) {
       return "Can't reach PeerX Mail";
     }
+  }
+
+  // ── Pictures ─────────────────────────────────────────────────────────────
+
+  final _pics = <String, ValueNotifier<MailPic?>>{};
+  final _picAt = <String, int>{};
+
+  /// A PeerX Mail address's picture (null: none, show the initial). Fetched
+  /// once in a while and kept on this phone.
+  ValueListenable<MailPic?> picOf(String addr) {
+    final a = addr.toLowerCase().trim();
+    final n = _pics.putIfAbsent(a, () {
+      final cached = _get('pic_$a', '');
+      MailPic? p;
+      if (cached.isNotEmpty) {
+        try {
+          p = MailPic.fromJson(Map<String, dynamic>.from(jsonDecode(cached) as Map));
+        } catch (_) {}
+      }
+      return ValueNotifier(p);
+    });
+    final last = _picAt[a] ?? 0;
+    if (a.endsWith('@$mailDomain') && DateTime.now().millisecondsSinceEpoch - last > 6 * 3600000 && setUp) {
+      _picAt[a] = DateTime.now().millisecondsSinceEpoch;
+      unawaited(_fetchPic(a));
+    }
+    return n;
+  }
+
+  Future<void> _fetchPic(String a) async {
+    try {
+      final j = await _api.mailJson('GET', '/mail/picture?addr=${Uri.encodeQueryComponent(a)}');
+      final p = MailPic.fromJson(j);
+      _pics[a]?.value = p;
+      await SettingsService().putString(_k('pic_$a'), p == null ? '' : jsonEncode(p.toJson()));
+    } catch (_) {
+      _picAt.remove(a);
+    }
+  }
+
+  /// Sets one of my addresses' picture: [photo] (JPEG), a gradient, or none.
+  Future<String?> setPicture(String name, {Uint8List? photo, int? style, int? seed}) async {
+    final body = <String, dynamic>{'name': name};
+    if (photo != null) {
+      body.addAll({'kind': 'photo', 'data': base64Encode(photo)});
+    } else if (style != null) {
+      body.addAll({'kind': 'grad', 'style': style, 'seed': seed ?? 0});
+    } else {
+      body['kind'] = 'none';
+    }
+    final err = await _call('/mail/picture', body);
+    if (err == null) {
+      final a = '$name@$mailDomain';
+      final p = photo != null ? MailPic.photo(photo, DateTime.now().millisecondsSinceEpoch) : (style != null ? MailPic.grad(style, seed ?? 0, DateTime.now().millisecondsSinceEpoch) : null);
+      _pics.putIfAbsent(a, () => ValueNotifier(null)).value = p;
+      _picAt[a] = DateTime.now().millisecondsSinceEpoch;
+      await SettingsService().putString(_k('pic_$a'), p == null ? '' : jsonEncode(p.toJson()));
+    }
+    return err;
   }
 
   Future<String?> newAddress(String name, {bool forwarding = false, String dest = ''}) =>

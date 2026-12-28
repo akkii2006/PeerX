@@ -34,6 +34,12 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:video_compress/video_compress.dart';
 import 'core/chats/open_chat.dart';
 import 'features/notify/in_app_banner.dart';
+import 'core/auth/auth_store.dart';
+import 'core/shield/shield.dart';
+import 'core/vpn/vpn.dart';
+import 'core/cloud/cloud_apps.dart';
+import 'core/web/web_login.dart';
+import 'features/web/web_login_pages.dart';
 import 'core/badge/badge_service.dart';
 import 'core/calls/call_history.dart';
 import 'core/calls/native_ring.dart';
@@ -227,7 +233,39 @@ void _startCloud() {
 
 /// PeerX Mail rides on the Cloud account: it starts when Cloud is logged in
 /// and goes quiet when it isn't. Nothing of it touches PeerX's identity.
+/// Links into the app: peerx://web?c=<the QR's text>, from a computer sign-in
+/// page opened on this phone ("Open PeerX").
+void _startLinks() {
+  const ch = MethodChannel('peerx/links');
+  Future<void> take() async {
+    final raw = await ch.invokeMethod<String>('take').catchError((_) => null);
+    if (raw == null) return;
+    final c = Uri.tryParse(raw)?.queryParameters['c'];
+    final link = c == null ? null : WebLink.parse(c);
+    if (link == null) return;
+    void go() {
+      final ctx = navigatorKey.currentContext;
+      if (ctx == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => go());
+        return;
+      }
+      unawaited(approveWebLogin(ctx, link));
+    }
+    go();
+  }
+
+  ch.setMethodCallHandler((call) async {
+    if (call.method == 'link') await take();
+  });
+  unawaited(take());
+}
+
 void _startMail() {
+  _startLinks();
+  unawaited(AuthStore.instance.start());
+  unawaited(Vpn.instance.start()); // first: Shield hands over to it when it's on
+  unawaited(Shield.instance.start());
+  unawaited(CloudApps.start());
   final mail = MailService.instance;
   MailService.subscribe = (topic, on) async {
     for (var i = 0; i < 4; i++) {
@@ -261,6 +299,8 @@ void _startMail() {
   // Back in the app: new mail counts without opening Mail.
   AppLifecycleListener(onResume: () {
     if (CloudStore.instance.loggedIn) unawaited(mail.start());
+    unawaited(Vpn.instance.check());
+    unawaited(Shield.instance.refresh());
   });
   // A Mail notification tapped while PeerX was closed or in the background.
   FirebaseMessaging.onMessageOpenedApp.listen((m) {

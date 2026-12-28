@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import '../../core/settings/app_prefs.dart';
 import '../haptics.dart';
 import '../tokens.dart';
@@ -17,16 +18,6 @@ class PxSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.px;
-    final rows = <Widget>[];
-    for (var i = 0; i < children.length; i++) {
-      rows.add(children[i]);
-      if (i < children.length - 1) {
-        rows.add(Padding(
-          padding: const EdgeInsets.only(left: 58),
-          child: Container(height: AppPrefs.instance.b('separators') ? 0.5 : 0, color: c.separator),
-        ));
-      }
-    }
     return Padding(
       padding: margin,
       child: Column(
@@ -35,11 +26,13 @@ class PxSection extends StatelessWidget {
           if (header != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.s),
-              child: Text(header!.toUpperCase(), style: PxType.footnote.copyWith(color: c.secondaryLabel)),
+              child: Text(header!, style: PxType.footnote.copyWith(color: c.secondaryLabel)),
             ),
           ClipRRect(
             borderRadius: BorderRadius.circular(AppPrefs.instance.d('cardRadius')),
-            child: ColoredBox(color: c.cell, child: Column(children: rows)),
+            // Lines only between rows that show: a row that's hidden (no
+            // height) leaves no line behind.
+            child: ColoredBox(color: c.cell, child: _Rows(color: c.separator, thickness: AppPrefs.instance.b('separators') ? 0.5 : 0, indent: 58, children: children)),
           ),
           if (footer != null)
             Padding(
@@ -50,6 +43,74 @@ class PxSection extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Rows extends MultiChildRenderObjectWidget {
+  final Color color;
+  final double thickness, indent;
+  const _Rows({required this.color, required this.thickness, required this.indent, required super.children});
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderRows(color, thickness, indent);
+  @override
+  void updateRenderObject(BuildContext context, _RenderRows r) {
+    r
+      ..color = color
+      ..thickness = thickness
+      ..indent = indent;
+  }
+}
+
+class _RowsData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderRows extends RenderBox with ContainerRenderObjectMixin<RenderBox, _RowsData>, RenderBoxContainerDefaultsMixin<RenderBox, _RowsData> {
+  _RenderRows(this._color, this._thickness, this._indent);
+  Color _color;
+  double _thickness, _indent;
+  set color(Color v) { if (v != _color) { _color = v; markNeedsPaint(); } }
+  set thickness(double v) { if (v != _thickness) { _thickness = v; markNeedsLayout(); } }
+  set indent(double v) { if (v != _indent) { _indent = v; markNeedsPaint(); } }
+  final _lines = <double>[];
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _RowsData) child.parentData = _RowsData();
+  }
+
+  @override
+  void performLayout() {
+    final w = constraints.maxWidth;
+    var y = 0.0;
+    var above = false;
+    _lines.clear();
+    var child = firstChild;
+    while (child != null) {
+      child.layout(BoxConstraints(minWidth: w, maxWidth: w), parentUsesSize: true);
+      final d = child.parentData as _RowsData;
+      final h = child.size.height;
+      if (h > 0 && above) {
+        _lines.add(y);
+        y += _thickness;
+      }
+      d.offset = Offset(0, y);
+      y += h;
+      if (h > 0) above = true;
+      child = d.nextSibling;
+    }
+    size = constraints.constrain(Size(w, y));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+    if (_thickness <= 0) return;
+    final p = Paint()..color = _color;
+    for (final y in _lines) {
+      context.canvas.drawRect(Rect.fromLTWH(offset.dx + _indent, offset.dy + y, size.width - _indent, _thickness), p);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) => defaultHitTestChildren(result, position: position);
 }
 
 /// The coloured square icon at the start of a settings row.
@@ -103,7 +164,7 @@ class PxRow extends StatelessWidget {
         constraints: BoxConstraints(minHeight: const [40.0, 48.0, 58.0][AppPrefs.instance.i('rowSize')]),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s + 2),
-          child: Row(
+          child: LayoutBuilder(builder: (context, box) => Row(
             children: [
               if (leading != null) ...[leading!, const SizedBox(width: Space.m + 2)],
               Expanded(
@@ -123,7 +184,10 @@ class PxRow extends StatelessWidget {
               if (value != null)
                 Padding(
                   padding: const EdgeInsets.only(left: Space.s),
-                  child: Text(value!, style: PxType.body.copyWith(color: c.secondaryLabel)),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth.isFinite ? box.maxWidth * 0.6 : double.infinity),
+                    child: Text(value!, maxLines: 1, overflow: TextOverflow.ellipsis, style: PxType.body.copyWith(color: c.secondaryLabel)),
+                  ),
                 ),
               if (trailing != null) Padding(padding: const EdgeInsets.only(left: Space.s), child: trailing!),
               if (chevron)
@@ -132,7 +196,7 @@ class PxRow extends StatelessWidget {
                   child: Icon(CupertinoIcons.chevron_forward, size: 17, color: c.tertiaryLabel),
                 ),
             ],
-          ),
+          )),
         ),
       ),
     );

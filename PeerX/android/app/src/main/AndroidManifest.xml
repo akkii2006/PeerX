@@ -47,6 +47,13 @@
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme"
                 />
+            <!-- peerx://web?c=… : sign in on a computer, from its page opened on this phone. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="peerx" android:host="web"/>
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -74,6 +81,33 @@
         </receiver>
 
         <!-- Keeps the microphone working during a call with the screen locked -->
+        <!-- PeerX Passwords in Android's AutoFill (asks for the fingerprint first). -->
+        <service
+            android:name=".PeerXAutofillService"
+            android:label="PeerX"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService"/>
+            </intent-filter>
+            <meta-data android:name="android.autofill" android:resource="@xml/autofill_service"/>
+        </service>
+        <activity
+            android:name=".AutofillAuthActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:exported="false"/>
+
+        <!-- PeerX Shield: a VPN that only carries DNS lookups. -->
+        <service
+            android:name=".ShieldVpnService"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.net.VpnService"/>
+            </intent-filter>
+        </service>
+
         <service
             android:name=".OngoingCallService"
             android:foregroundServiceType="microphone"

@@ -111,7 +111,9 @@ test("both pages' scripts are valid JavaScript", () => {
   const { webPageHtml } = require("../dist/webCore.js");
   const { cloudCss, cloudScript } = require("../dist/webCloud.js");
   const { mailCss, mailScript } = require("../dist/webMail.js");
-  for (const [css, js] of [[cloudCss, cloudScript], [mailCss, mailScript]]) {
+  const { cloudAppsCss, cloudAppsScript } = require("../dist/webCloudApps.js");
+  const { shareCss, shareScript } = require("../dist/webShare.js");
+  for (const [css, js] of [[cloudCss + cloudAppsCss + shareCss, cloudAppsScript + shareScript + cloudScript], [mailCss, mailScript]]) {
     const { html } = webPageHtml("t", css, js, "n");
     const script = html.split('<script nonce="n">')[1].split("</script>")[0];
     assert.doesNotThrow(() => new Function(script), "parses");
@@ -133,10 +135,34 @@ test("only the web app's own pages and channel through Cloudflare", () => {
   assert.ok(allowedFor("c", "GET", "/cloud/files"));
   assert.ok(!allowedFor("c", "GET", "/mail/me"));
   assert.ok(allowedFor("m", "GET", "/mail/waiting?sid=abc"));
-  for (const p of ["/cloud/account/delete", "/cloud/admin", "/cloud/links", "/mail/address", "/mail/mode", "/web/approve", "/cloud/admin/delete"]) {
+  for (const p of ["/cloud/account/delete", "/cloud/admin", "/mail/address", "/mail/mode", "/web/approve", "/cloud/admin/delete", "/cloud/admin/links"]) {
     assert.ok(!allowedFor("m", "POST", p), p);
     assert.ok(!allowedFor("c", "POST", p), p);
+    assert.ok(!allowedFor("a", "POST", p), p);
   }
+  // Sharing from a Cloud (or every-site) sign-in; never from a Mail-only one.
+  for (const [m, p] of [["POST", "/cloud/links"], ["GET", "/cloud/links"], ["POST", "/cloud/short"], ["POST", "/cloud/shares"], ["GET", "/pub/f/abcdef/"], ["GET", "/pub/f/abcdefgh"], ["POST", "/cloud/shares/abcdefgh/invite"], ["PUT", "/pub/f/abcdefgh/files/abcdefghij/c/0"]]) {
+    if (p.endsWith("/")) { assert.ok(!allowedFor("c", m, p), p); continue; }
+    assert.ok(allowedFor("c", m, p), p);
+    assert.ok(allowedFor("a", m, p), p);
+    assert.ok(!allowedFor("m", m, p), p);
+  }
+  // Every site: Mail and Cloud together.
+  assert.ok(allowedFor("a", "GET", "/mail/me"));
+  assert.ok(allowedFor("a", "GET", "/cloud/files"));
+  assert.ok(allowedFor("a", "GET", "/cloud/r/notes"));
+  assert.ok(!allowedFor("a", "GET", "/cloud/r/pw"));
+  assert.ok(allowedFor("a", "GET", "/cloud/r/pw", { pw: true }));
+  // New names: only the app's page, sign-in and channel; the vault only on peerx.win.
+  assert.equal(edgeAllows("notes.peerx.win", "/"), "ok");
+  assert.equal(edgeAllows("calendar.peerx.win", "/web/x"), "ok");
+  assert.equal(edgeAllows("passwords.peerx.win", "/cloud/files"), "no");
+  // Every app on peerx.win itself (one site: one sign-in in a browser).
+  for (const p of ["/cloud", "/mail", "/notes", "/calendar", "/passwords", "/web/x", "/web/start", "/pdfjs/pdf.min.mjs"]) assert.equal(edgeAllows("peerx.win", p), "ok", p);
+  assert.equal(edgeAllows("peerx.win", "/web/approve"), "no");
+  assert.equal(edgeAllows("peerx.win", "/cloud/files"), "no");
+  assert.equal(edgeAllows("peerx.win", "/vault"), "no");
+  assert.equal(edgeAllows("cloud.peerx.win", "/pdfjs/pdf.min.mjs"), "ok");
 });
 
 test("Cloud: sign in by QR, files up and down, nothing readable on the way, signed out from the phone", async () => {
@@ -145,13 +171,17 @@ test("Cloud: sign in by QR, files up and down, nothing readable on the way, sign
     const b = browser(srv.base);
     const ph = await phone(srv.base);
     // The page itself, with its own nonce and no outside scripts.
-    const get = (host) => new Promise((ok) => require("node:http").get(srv.base + "/", { headers: { host } }, (res) => { let t = ""; res.on("data", (d) => (t += d)); res.on("end", () => ok({ status: res.statusCode, csp: res.headers["content-security-policy"], text: t })); }));
-    const page = await get("cloud.peerx.win");
+    const get = (host, p = "/") => new Promise((ok) => require("node:http").get(srv.base + p, { headers: { host } }, (res) => { let t = ""; res.on("data", (d) => (t += d)); res.on("end", () => ok({ status: res.statusCode, csp: res.headers["content-security-policy"], text: t })); }));
+    const old = await get("notes.peerx.win");
+    assert.equal(old.status, 301, "old names move to peerx.win");
+    assert.equal(old.text, "");
+    const page = await get("peerx.win", "/cloud");
     assert.equal(page.status, 200);
+    assert.match((await get("peerx.win", "/notes/")).text, /<title>PeerX Cloud/);
     assert.match(page.csp, /script-src 'nonce-[^']+'/);
     assert.ok(!/script-src[^;]*unsafe-inline/.test(page.csp));
     assert.match(page.text, /<title>PeerX Cloud/);
-    const mailPage = await get("mail.peerx.win");
+    const mailPage = await get("peerx.win", "/mail");
     assert.match(mailPage.text, /<title>PeerX Mail/);
     assert.match(mailPage.csp, /img-src blob: data: https:/);
     assert.equal((await get("relay.peerx.win")).status, 404, "nowhere else");
@@ -202,7 +232,7 @@ test("Cloud: sign in by QR, files up and down, nothing readable on the way, sign
     // The phone sees it and signs it out.
     const list = await ph.call("GET", "/web/sessions");
     assert.equal(list.body.sessions.length, 1);
-    assert.equal(list.body.sessions[0].label, "Chrome on macOS");
+    assert.equal(list.body.sessions[0].label, undefined, "the browser's name stays on the phone");
     assert.equal(list.body.sessions[0].until, 0);
     let gone = "";
     b.onGone((why) => { gone = why; });

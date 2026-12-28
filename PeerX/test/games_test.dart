@@ -155,9 +155,9 @@ String shape(GameState s) => switch (s) {
 void main() {
   setUpAll(() => Countries.use(File('assets/games/countries.json').readAsStringSync()));
 
-  test('there are 29 games, each playable some way', () {
-    expect(gameList.length, 29);
-    expect(gamesById.length, 29);
+  test('there are 30 games, each playable some way', () {
+    expect(gameList.length, 30);
+    expect(gamesById.length, 30);
     for (final g in gameList) {
       expect(g.live != null || (g.create != null && g.view != null), true, reason: g.id);
       expect(g.minPlayers <= g.maxPlayers, true, reason: g.id);
@@ -251,7 +251,8 @@ void main() {
     }
   });
 
-  for (final info in gameList.where((g) => g.create != null)) {
+  // Poker needs each phone's part of the fair deal: test/poker_test.dart plays it.
+  for (final info in gameList.where((g) => g.create != null && g.id != 'poker')) {
     test('${info.name}: whole matches stay in step', () async {
       for (var seed = 0; seed < 3; seed++) {
         final n = seed == 2 ? info.maxPlayers : info.minPlayers;
@@ -559,11 +560,11 @@ void main() {
           await store.move(m, {'a': i, 'b': List.generate(20, (j) => j).firstWhere((j) => j != i && !s.taken.contains(j) && s.cards[j] == s.cards[i])});
           continue;
         }
-        if (game == 'carrom' || game == 'pool') break; // random shots take too long
+        if (game == 'carrom' || game == 'pool' || game == 'poker') break; // random shots take too long; poker: test/poker_test.dart
         final move = anyMove(s, 0, r);
         if (move != null) await store.move(m, move);
       }
-      if (game == 'carrom' || game == 'pool') {
+      if (game == 'carrom' || game == 'pool' || game == 'poker') {
         expect(m.status, 'play');
         continue;
       }
